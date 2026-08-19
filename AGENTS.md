@@ -8,11 +8,11 @@ The main libraries it uses are:
 * mithril as a single page application framework
 
 # Development
-* Always make sure to call `npm run format:check` and `npm run format` before committing code to ensure that it is properly formatted
+* Always run `npm run format:check` and `npm run format` before committing code.
 * The website is hosted with vercel. Do not change anything about the deployment configuration unless absolutely required or directly requested.
 * Do not include other chess or chess variant libraries not based on Fairy-Stockfish, since they will not have the same feature set.
 * Only stage and commit files that were added or changed intentionally in scope of the current task.
-* At the end of a task make sure that any changes unrelated to the task and temporary debugging code are reverted.
+* At the end of a task, revert any unrelated changes and temporary debugging code.
 
 # Local Fairy-Stockfish-X Browser Stack
 Fairyground has two browser-side Fairy-Stockfish pieces that can come from different local checkouts:

@@ -1,20 +1,16 @@
-﻿# fairyground
+# fairyground
 
-This is an attempt to have a simple demo and playground for [Fairy-Stockfish](https://github.com/ianfab/Fairy-Stockfish) in the browser, using its [WebAssembly port](https://github.com/ianfab/fairy-stockfish.wasm), its [ffish.js](https://www.npmjs.com/package/ffish-es6) library, and the graphical [chessgroundx](https://github.com/gbtami/chessgroundx) library. It is based on the [demo for Fairy-Stockfish WASM](https://github.com/ianfab/fairy-stockfish-nnue-wasm-demo) and [ffish-test](https://github.com/thearst3rd/ffish-test).
+A demo and playground for [Fairy-Stockfish](https://github.com/ianfab/Fairy-Stockfish) in the browser, using its [WebAssembly port](https://github.com/ianfab/fairy-stockfish.wasm), its [ffish.js](https://www.npmjs.com/package/ffish-es6) library, and the graphical [chessgroundx](https://github.com/gbtami/chessgroundx) library. Based on the [demo for Fairy-Stockfish WASM](https://github.com/ianfab/fairy-stockfish-nnue-wasm-demo) and [ffish-test](https://github.com/thearst3rd/ffish-test).
 
-You can see it deployed at: [https://fairyground.vercel.app/](https://fairyground.vercel.app/)
+Live deployment: [https://fairyground.vercel.app/](https://fairyground.vercel.app/)
 
 ## Usage
 
-To get a one-click-to-run version, you can download the executables in the [Latest Build Actions](https://github.com/ianfab/fairyground/actions/workflows/ci.yml?query=event%3Apush+event%3Aworkflow_dispatch) section. (Requires logging in to GitHub)
+Pre-built standalone executables are available in the [Latest Build Actions](https://github.com/ianfab/fairyground/actions/workflows/ci.yml?query=event%3Apush+event%3Aworkflow_dispatch) section (requires GitHub login).
 
-The artifacts may be expired if the latest build happened long ago. In this case please raise an issue to tell maintainers of this repository to re-run build actions.
+If build artifacts have expired, open an issue requesting maintainers to re-run the build action.
 
 ## Usage (Developers)
-
-_**Installation**_ and _**Run Application**_ show the process to install a development environment.
-
-_**Build with custom Fairy-Stockfish**_ shows the process on how to use Fairy-Stockfish with your code changes in fairyground.
 
 ### ◎ Installation
 
@@ -24,15 +20,15 @@ Install [Node.js](https://nodejs.org/en/download) first.
 
 #### ⊙ Setup
 
-1. Open your console and switch the working directory to this directory (the directory that contains this README). All of the following commands should be executed in this console.
+1. In your terminal, navigate to the repository root directory.
 
-2. Install dependencies
+2. Install dependencies:
 
 ```bash
 npm install
 ```
 
-3. Bundle JavaScript
+3. Bundle JavaScript:
 
 ##### -- Linux/macOS
 
@@ -43,7 +39,7 @@ npm run build
 # Build once (for developers, faster build without file compression & mangling)
 npm run debug-build
 
-# or, continuously run in background and watch for changes (for developers)
+# Or watch for changes continuously in the background
 npm run watch-build
 ```
 
@@ -56,55 +52,47 @@ npm run buildwithcmd
 :: Build once (for developers, faster build without file compression & mangling)
 npm run debug-buildwithcmd
 
-:: or, continuously run in background and watch for changes (for developers)
+:: Or watch for changes continuously in the background
 npm run watch-build
 ```
 
 ### ◎ Run Application
 
-1. Open your console and switch the working directory to this directory (the directory that contains this README). All of the following commands should be executed in this console.
-
-2. Start server (Choose one of the following commands)
+1. Start the server (choose one):
 
 ```bash
-#Static website, no back end required. This can be accessed remotely.
+# Static website (no backend required, accessible remotely)
 npm run serve
 
-#Enable binary engine loading feature. Can be only accessed on local host.
+# Local server with binary engine loading support (localhost only)
 node server.js
 ```
 
-3. Then, browse to http://localhost:5000 (Static website) or http://localhost:5015 (Enable binary engine loading feature)
-
-Enjoy!
+2. Open http://localhost:5000 (static website) or http://localhost:5015 (with binary engine support).
 
 ### ◎ Build with custom Fairy-Stockfish
 
-If you want to use fairyground to test your experimental Fairy-Stockfish build, please follow these steps:
+To test custom Fairy-Stockfish builds in fairyground:
 
-1. Download (If you haven't) and make changes to Fairy-Stockfish repository (https://github.com/fairy-stockfish/Fairy-Stockfish/).
+1. Clone and modify [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish/).
 
-2. Download (If you haven't) and make corresponding changes to Fairy-Stockfish WebAssembly repository (https://github.com/fairy-stockfish/fairy-stockfish.wasm/).
+2. Clone and modify [fairy-stockfish.wasm](https://github.com/fairy-stockfish/fairy-stockfish.wasm/).
 
-3. Build ffish.js and Fairy-Stockfish WebAssembly. See following guides to know how to build them:
+3. Build ffish.js and Fairy-Stockfish WebAssembly using their build guides:
 
 - **ffish.js**: https://github.com/fairy-stockfish/Fairy-Stockfish/tree/master/tests/js#compile-in-docker
 - **Fairy-Stockfish WebAssembly**: https://github.com/fairy-stockfish/fairy-stockfish.wasm/tree/nnue/src/emscripten#buildrun-in-docker
 
-4. Go to fairyground root directory (The directory containing this README), run `npm install` (If you have already executed `npm install`, you can skip this step).
+4. Run `npm install` in the fairyground root directory if not already done.
 
-5. Go to `<fairyground root directory>\node_modules`, locate `ffish_es6` and `fairy-stockfish-nnue.wasm` directory.
+5. Copy the build outputs into `node_modules/`:
 
-6. Perform following file replacement actions:
+- Replace contents of `node_modules/ffish-es6/` with `<Fairy-Stockfish repo>/tests/js/`
+- Replace contents of `node_modules/fairy-stockfish-nnue.wasm/` with `<fairy-stockfish.wasm repo>/src/emscripten/public/`
 
-- Replace all things in `ffish_es6` with all things in `<your downloaded Fairy-Stockfish repository>\tests\js` (ffish.js build output)
-- Replace all things in `fairy-stockfish-nnue.wasm` with all things in `<your downloaded Fairy-Stockfish WebAssembly repository>\src\emscripten\public` (Fairy-Stockfish WebAssembly build output)
+6. Run `npm run build` (Linux/macOS) or `npm run buildwithcmd` (Windows).
 
-7. Go to fairyground root directory (The directory containing this README), open your console and run `npm run build` (Linux/macOS) or `npm run buildwithcmd` (Windows).
-
-8. Run `node server.js` in the console, and then go to [http://localhost:5015/public/advanced.html](http://localhost:5015/public/advanced.html).
-
-9. The page displayed now is using your version of Fairy-Stockfish, and you can begin your test.
+7. Run `node server.js` and open [http://localhost:5015/public/advanced.html](http://localhost:5015/public/advanced.html).
 
 #### ⊙ Local FSF-X browser-stack workflow
 
@@ -170,56 +158,53 @@ the remaining manual browser smoke steps for external-engine play.
 - Opera Browser
 - Brave Browser
 
-Support for browsers not mentioned above are not clear. You need to check it yourself.
+Support for other browsers has not been verified.
 
 ## Run Engines Remotely
 
 > [!WARNING]
 > All binary engine loading features are experimental
 
-The definition of the terms used in this section:
+Terminology:
 
-*__Server__*: The computer that runs the fairyground server (a console application) and the binary engines.
+*__Server__*: The machine running the fairyground server and binary engines.
 
-*__Client__*: The computer that runs the browser and the UI (a graphical user interface, GUI).
+*__Client__*: The machine running the web browser and UI.
 
-You will need to use port forwarding (local forwarding) to forward one of the open port on the client to the port that the server listens. Any software that provides port forwarding is OK. In this guide we use SSH as the tool for instance.
+Forward client ports to the server ports using SSH or any port-forwarding tool. The server must run an SSH server that permits port forwarding (such as [OpenSSH for Windows](https://github.com/PowerShell/Win32-OpenSSH/releases)).
 
-This requires the server to install a SSH server and allows port forwarding. If the server runs Windows, You can install [OpenSSH For Windows](https://github.com/PowerShell/Win32-OpenSSH/releases).
+For example, if the server is at `http://192.168.1.10:5015` with WebSocket on port `5016`, forward local ports `9999` and `10000` from the client:
 
-For example, the server is running at http://192.168.1.10:5015 (which means IP: 192.168.1.10, Port: 5015), and then the WebSocket Server will be launched at ws://192.168.1.10:5016 (which means IP: 192.168.1.10, Port: 5016, the port of WebSocket server will be port of HTTP +1), while 2 of the open ports on the client are 9999 and 10000, then the command would be:
-
-```
+```bash
 ssh -g -f -N -L 9999:192.168.1.10:5015 192.168.1.10
 ssh -g -f -N -L 10000:192.168.1.10:5016 192.168.1.10
 ```
 
-You need to build two connections, 9999 for HTTP and 9999 + 1 = 10000 for WebSocket in order to make it work.
-
-Then browse to http://localhost:9999 on the client and if you see \<Engine Management\> button it works. Note that all the paths are paths *__on the server__*, *__NOT__* the path on the client. The binary executables of the engines need to be placed at respective paths *__on the server__*.
+Open `http://localhost:9999` on the client. When connected, the `<Engine Management>` button appears. Note: engine binary paths must point to locations on the server, not the client.
 
 ## Run External Binary Engines In Online Versions
 
 > [!WARNING]
 > All binary engine loading features are experimental
 
-The definition of the terms used in this section:
+Terminology:
 
-*__Webpage Server__*: The computer that provides the webpage of fairyground. It is the server specified in the URL. For example, https://fairyground.vercel.app
+*__Webpage Server__*: The host serving the fairyground web app (e.g. `https://fairyground.vercel.app`).
 
-*__Engine Server__*: The computer that runs the fairyground server (a console application) and the binary engines. For example, http://localhost:5015
+*__Engine Server__*: The machine running the fairyground backend server and binary engines (e.g. `http://localhost:5015`).
 
-*__Client__*: The computer that runs the browser and the UI (a graphical user interface, GUI).
+*__Client__*: The machine running the web browser and UI.
 
-Note: If the engine server and the client are on different computers, please refer to the [previous chapter](https://github.com/ianfab/fairyground#run-engines-remotely) when doing step 4. This guide assumes that the engine server and the client are on the same computer.
+> [!NOTE]
+> If the engine server and client are on different machines, set up port forwarding as described in [Run Engines Remotely](#run-engines-remotely).
 
-Steps to connect external binary engines:
+To connect external binary engines:
 
-1. Type the address of the *__webpage server__* in the browser and go to it. You will see the webpage of fairyground.
-2. Run fairyground server. It will be the *__engine server__*. (run `node server.js` in the console or run the executable if you downloaded the release)
-3. Check the *__WebSocket__* port of the engine server. By default it is 5016.
-4. Click \<CONNECT\> button at the top of the page. In the prompt dialog, enter the *__WebSocket__* port of the *__engine server__*. (If the engine server and the client are on different computers, you need to use port forwarding to make this work. See [previous chapter](https://github.com/ianfab/fairyground#run-engines-remotely))
-5. If connected, you will see \<Engine Management\> button. Click it to load your engines.  Note that all the paths are paths *__on the engine server__*, *__NOT__* the path on the client. The binary executables of the engines need to be placed at respective paths *__on the engine server__*.
+1. Open the hosted fairyground instance in your browser (e.g. `https://fairyground.vercel.app`).
+2. Start the local server (`node server.js` or the standalone executable).
+3. Check the engine server WebSocket port (default: `5016`).
+4. Click `<CONNECT>` at the top of the page and enter the WebSocket port.
+5. Click `<Engine Management>` to configure and load engines. Engine paths must refer to locations on the engine server.
 
 ## Make A Release
 
