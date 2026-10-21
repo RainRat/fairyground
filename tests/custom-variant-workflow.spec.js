@@ -639,18 +639,32 @@ test("annexation pass button handles 0000 in a no-move position", async ({
   expect(found).toBeTruthy();
   await page.selectOption("#dropdown-variant", "annexation");
 
-  const noMoveSequence =
-    "P@d4 P@e4 P@d5 P@c4 P@d6 P@f7 P@f4 P@d7 P@g5 P@f3 P@c7 P@h4 P@e7 P@e8 P@g7 P@c6 P@e9 P@f8 P@b5 P@b7 P@g8 P@a4 P@c5 P@b6 P@f2 P@g2 P@d8 P@f1 P@h6 P@g6 P@a6 P@f10 P@d3 P@i6 P@h5 P@g9 P@j7 P@i5 P@f9 P@b4 P@j5 P@g3 P@a7 P@i7 P@d9 P@d2 P@e3 P@i4 P@e2 P@a5 P@g1 P@g10 P@h7 P@d10 P@j4 P@e1 P@g4 P@j6 P@e10";
+  // Current 10x10 annexation position: Black must pass, then White can drop on d3.
+  const forcedPassFen =
+    "***PPPp***/***PPPP***/***PPPP***/PpPppPPPPp/PPpPPPPPPp/PppPPPpPPp/pppppPpPPP/***1pPp***/***pppp***/***ppPP*** b - - 0 30";
+  const legalMoves = await page.evaluate((fen) => {
+    const position = new window.ffishlib.Board("annexation", fen);
+    try {
+      return position.legalMoves().trim();
+    } finally {
+      position.delete();
+    }
+  }, forcedPassFen);
+  expect(legalMoves).toBe("0000");
 
-  await page.fill("#fen", "");
-  await page.fill("#move", noMoveSequence);
+  await page.fill("#fen", forcedPassFen);
+  await page.fill("#move", "");
   await page.locator("#setpos").click();
+  await expect(page.locator("#label-stm")).toHaveText("black");
+  await expect(page.locator("#currentboardfen")).toContainText(forcedPassFen);
 
-  await page.evaluate(() => {
-    document.getElementById("passmove").onclick();
-  });
+  await page.locator("#passmove").click();
 
-  await expect(page.locator("#move")).toHaveValue(`${noMoveSequence} 0000`);
+  await expect(page.locator("#move")).toHaveValue("0000");
+  await expect(page.locator("#label-stm")).toHaveText("white");
+  await expect(page.locator("#currentboardfen")).toContainText(
+    forcedPassFen.replace(" b - - 0 30", " w - - 1 31"),
+  );
 });
 
 test("external engine can play 1d-chess after inline VariantPath apply", async ({
