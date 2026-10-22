@@ -292,10 +292,7 @@ test("Spell Chess cancels the old cast when a replacement drag misses the board"
   await waitForVariantOption(page, "spell-chess");
   await page.selectOption("#dropdown-variant", "spell-chess");
   await page.waitForTimeout(300);
-  await page.fill(
-    "#fen",
-    "K7/6b1/8/4P3/8/8/4R3/7k[JJFFFFFjjfffff] w - - 0 1",
-  );
+  await page.fill("#fen", "K7/6b1/8/4P3/8/8/4R3/7k[JJFFFFFjjfffff] w - - 0 1");
   await page.fill("#move", "");
   await page.locator("#setpos").click();
 
@@ -695,6 +692,11 @@ test("external engine can play 1d-chess after inline VariantPath apply", async (
     "Applied VariantPath to 1 loaded external engine(s)",
   );
 
+  await page.waitForFunction(() => {
+    const engine = window.fairyground.BinaryEngineFeature.second_engine;
+    return engine.IsLoaded && engine.Variants.includes("1d-chess");
+  });
+
   const found = await selectVariantBySearchingTypes(page, "1d-chess");
   expect(found).toBeTruthy();
   await page.selectOption("#dropdown-variant", "1d-chess");
@@ -808,6 +810,7 @@ test("external engine accepts a Pousse edge insertion", async ({ page }) => {
 });
 
 test("Y accepts a pocket drop on a visible hex", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1400 });
   await page.goto("/public/advanced.html");
   await uploadVariantsIni(page);
   await page.waitForFunction(
@@ -819,6 +822,8 @@ test("Y accepts a pocket drop on a visible hex", async ({ page }) => {
   const found = await selectVariantBySearchingTypes(page, "y");
   expect(found).toBeTruthy();
   await page.selectOption("#dropdown-variant", "y");
+  // Wait for the pocket and board layout before measuring drag coordinates.
+  await page.locator("#pocket-top piece.p-piece").hover();
 
   const geometry = await page.evaluate(() => {
     const board = document.querySelector("#chessground-container-div cg-board");
@@ -972,6 +977,9 @@ test("Crossway exposes only its custom stone", async ({ page }) => {
     { timeout: 30000 },
   );
   await page.selectOption("#dropdown-variant", "crossway");
+  await expect(
+    page.locator("#pocket-top piece, #pocket-bottom piece"),
+  ).toHaveCount(1);
 
   const result = await page.evaluate(() => {
     const board = new window.ffishlib.Board("crossway");

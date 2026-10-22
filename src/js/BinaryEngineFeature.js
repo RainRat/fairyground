@@ -702,8 +702,7 @@ function IsUCIMoveSyntaxCorrect(ucimove) {
     let piecetype = parts[0];
     let dest = parts[1];
     return (
-      /^\+?[A-Za-z](?:[!'"])?$/.test(piecetype) &&
-      /^[a-z]{1}[0-9]+$/.test(dest)
+      /^\+?[A-Za-z](?:[!'"])?$/.test(piecetype) && /^[a-z]{1}[0-9]+$/.test(dest)
     );
   }
   return /^([a-z]+[0-9]+){2}(?:[a-zA-Z](?:[!'"])?|[+\-csx])?$/.test(move);

@@ -78,6 +78,49 @@ node server.js
 
 Enjoy!
 
+### Isolated browser checks
+
+Use a separate checkout so builds do not overwrite another session's generated
+`public/` files. From an existing checkout:
+
+```bash
+git worktree add ../fairyground-browser-check -b fix/browser-check HEAD
+cd ../fairyground-browser-check
+npm ci
+```
+
+An existing dependency directory from the same lockfile can instead be copied
+with `cp -a /path/to/checkout/node_modules ./node_modules`. Do not symlink it:
+the browser build resolves modules and patches dependency artifacts relative
+to the execution checkout.
+
+For custom-variant checks, use compatible engine and rules-helper builds as
+described in `AGENTS.md`, then synchronize and build:
+
+```bash
+export FAIRY_WASM_REPO=/path/to/fairy-stockfish.wasm
+export FAIRY_FSX_REPO=/path/to/Fairy-Stockfish-X
+npm run sync-fsx-browser-stack
+npm run debug-build
+PORT=5099 npm run test:playwright -- --workers=1
+npm run check-custom-variant-workflow
+npm run format:check
+```
+
+`PORT` selects the backend HTTP port (default `5015`); its WebSocket uses
+`PORT + 1`. Choose two free consecutive ports. Valid HTTP ports are integers
+from `1` through `65534`; invalid values fail at startup. Playwright starts
+its own backend and waits for the server's listening message. It uses the
+same port for browser requests and external-engine connections.
+
+Tests also accept `FSF_X_SRC`, `FSF_X_BIN` and `FSF_X_VARIANTS` overrides.
+Missing engine files cause dependent tests to skip, so check the skip count
+before claiming the external-engine workflow passed. Wait for actual engine
+readiness after applying VariantPath; the status message only acknowledges
+that the update was queued. Pocket rendering and board layout are asynchronous,
+so browser checks must wait for their visible state before measuring drag
+coordinates or inspecting pocket pieces.
+
 ### ◎ Build with custom Fairy-Stockfish
 
 If you want to use fairyground to test your experimental Fairy-Stockfish build, please follow these steps:
