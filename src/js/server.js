@@ -10,7 +10,27 @@ const PathSplitterMatcher = new RegExp("/", "g");
 const JSONSplitterMatcher = new RegExp("(?<=\\:|\\;|\\,)", "g");
 const OutputDirectory = "/public";
 
-let port = 5015;
+function ParsePort(value, defaultValue) {
+  if (value === undefined) {
+    return defaultValue;
+  }
+  if (!/^\d+$/.test(value)) {
+    console.error(
+      `[HTTP Server] Invalid PORT "${value}": PORT must be an integer between 1 and 65534.`,
+    );
+    process.exit(1);
+  }
+  const parsed = Number(value);
+  if (parsed < 1 || parsed > 65534) {
+    console.error(
+      `[HTTP Server] Invalid PORT "${value}": PORT must be between 1 and 65534 because the WebSocket server uses PORT + 1.`,
+    );
+    process.exit(1);
+  }
+  return parsed;
+}
+
+let port = ParsePort(process.env.PORT, 5015);
 
 console.log("============================================");
 console.log("             SECURITY WARNING");

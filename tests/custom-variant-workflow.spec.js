@@ -2,6 +2,8 @@ const fs = require("fs");
 const { test, expect } = require("@playwright/test");
 const path = require("path");
 
+const BASE_PORT = Number(process.env.PORT || 5015);
+
 const DEFAULT_FSF_X_SRC_DIR = path.resolve(
   __dirname,
   "../../Fairy-Stockfish-X/src",
@@ -75,7 +77,7 @@ async function selectVariantBySearchingTypes(page, targetValue) {
 }
 
 async function connectExternalEngineBackend(page) {
-  page.once("dialog", (dialog) => dialog.accept("5016"));
+  page.once("dialog", (dialog) => dialog.accept(String(BASE_PORT + 1)));
   await page.getByRole("button", { name: "CONNECT" }).click();
   await page.waitForFunction(
     () =>
