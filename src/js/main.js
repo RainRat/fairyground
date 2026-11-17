@@ -8,6 +8,7 @@ import * as pgnutil from "./pgn.js";
 import * as imageutil from "./image.js";
 import * as themeutil from "./chessgroundtheme.js";
 import * as hexboardutil from "./hexboard.js";
+import * as myvariants from "./myVariants.js";
 
 const divMain = document.getElementsByTagName("main")[0];
 const variantsIni = document.getElementById("variants-ini");
@@ -111,6 +112,7 @@ const buttonFinalPosition = document.getElementById("finalposition");
 const buttonCurrentPosition = document.getElementById("currentposition");
 const buttonSpecifiedPosition = document.getElementById("specifiedposition");
 const inputHalfMoveNumber = document.getElementById("gotomovenum");
+const isGameStarted = document.getElementById("isgamestarted");
 const buttonGameStart = document.getElementById("gamestart");
 const playWhite = document.getElementById("playwhite");
 const playBlack = document.getElementById("playblack");
@@ -186,6 +188,7 @@ const dropdownPositionVariantName = document.getElementById(
 const buttonAboutPosition = document.getElementById("aboutposition");
 const positionInformation = document.getElementById("positioninfo");
 const clickClickMove = document.getElementById("clickclickmove");
+const dragMove = document.getElementById("dragmove");
 const positionVariantTxt = document.getElementById("posvariant-txt");
 const quickPromotionPiece = document.getElementById("dropdown-quickpromotion");
 const buttonPassMove = document.getElementById("passmove");
@@ -202,6 +205,7 @@ const ppointsCounts = document.getElementById("pointscounts");
 const evaluationBar = document.getElementById("evalbarprogress");
 const evalscore = document.getElementById("cp");
 const multipv = document.getElementById("multipv");
+const evalcomment = document.getElementById("evalcomment");
 const evalinfo = document.getElementById("evalinfo");
 const pvinfo = document.getElementById("pvinfo");
 const availablemovelist = document.getElementById("availablemovelist");
@@ -218,6 +222,33 @@ const buttonhighlightmove = document.getElementById("highlightmove");
 const searchresultinfo = document.getElementById("searchresultinfo");
 const dropdownNotationSystem = document.getElementById("sannotation");
 const pRandomMoverGo = document.getElementById("randommovergo");
+const pBoardOrientation = document.getElementById("boardorientation");
+
+// Compact number formatting for the engine statistics (1.2M, 850k).
+function formatCount(value) {
+  const n = parseInt(value);
+  if (isNaN(n)) {
+    return "?";
+  }
+  if (n >= 1000000000) {
+    return `${(n / 1000000000).toFixed(1)}G`;
+  }
+  if (n >= 1000000) {
+    return `${(n / 1000000).toFixed(1)}M`;
+  }
+  if (n >= 1000) {
+    return `${(n / 1000).toFixed(0)}k`;
+  }
+  return String(n);
+}
+
+function formatSecondsShort(milliseconds) {
+  const n = parseInt(milliseconds);
+  if (isNaN(n)) {
+    return "?";
+  }
+  return `${(n / 1000).toFixed(1)}s`;
+}
 const dropdownBoardCoordinate = document.getElementById("boardcoordinate");
 const checkboxFischerRandom = document.getElementById("isfischerrandommode");
 const checkBoxInnerCoordinate = document.getElementById(
@@ -413,6 +444,12 @@ const FriendlyGameTerminationNames = [
 ];
 let ffishnotationobjects = null;
 var PositionVariantsDirectory = new Map();
+// Read access for the UI (variant picker): Map<positiontype, Map<name, game>>
+window.fairyground.GetPositionVariants = function (variant) {
+  return PositionVariantsDirectory.get(variant);
+};
+// Used by the variant editor of the UI.
+window.fairyground.MyVariants = myvariants;
 let EmptyMap = new Map();
 let ffish = null;
 let board = null;
@@ -444,6 +481,8 @@ var spellPotionDragRole = null;
 var spellPotionDragListenersInstalled = false;
 var spellPotionDragGhost = null;
 var spellPotionPointerId = null;
+// Open promotion/gating choice on the board, see showPromotionChoice()
+var promotionChoice = null;
 // Timer event correction after popup dialogs
 var timerElapsePreviousPlayer = false;
 // Spacebar best-move globals
@@ -557,7 +596,7 @@ class MultiplePrincipalVariationMiniBoardHandler {
       }
     }
     selected.IsValid = true;
-    selected.HeaderString = `${PrincipalVariationNumber == 1 ? "" : "<hr />"}Principal Variation ${PrincipalVariationNumber}: (Depth: Average ${Depth > -1 ? Depth : "❓"} Max ${SelectiveDepth > -1 ? SelectiveDepth : "❓"}) <evalnum>${evaluation}</evalnum> `;
+    selected.HeaderString = `${PrincipalVariationNumber == 1 ? "" : "<hr />"}<evalnum>${evaluation}</evalnum><span class="pvmeta">d${Depth > -1 ? Depth : "?"}/${SelectiveDepth > -1 ? SelectiveDepth : "?"}</span> `;
     selected.Variant = VariantID;
     selected.Is960 = Is960;
     selected.FEN = CurrentBoardFEN;
@@ -905,6 +944,9 @@ class GameTree {
     this.UpdateHistory();
     this.MoveTree.RootNode.NextNodes = [];
     this.CurrentMove = this.MoveTree.RootNode;
+    this.MoveTree.RootNode.Move.TextAfter = "";
+    this.MoveTree.RootNode.Move.TextBefore = "";
+    this.MoveTree.RootNode.Move.Symbol = [];
     this.AddHistory();
   }
 
@@ -1195,6 +1237,7 @@ class GameTree {
     let initialmoverround = fenitems[1] == "b" ? 1 : 0;
     let initialmovenumber = parseInt(fenitems.pop());
     if (Number.isNaN(initialmovenumber) || initialmovenumber < 1) {
+      // FENs without move counters (e.g., custom variant start FENs) start at move 1
       initialmovenumber = 1;
     }
     this.MoveTree.SetInitialCondition(initialmovenumber, initialmoverround, 2);
@@ -1308,6 +1351,7 @@ class GameTree {
     let initialmoverround = fenitems[1] == "b" ? 1 : 0;
     let initialmovenumber = parseInt(fenitems.pop());
     if (Number.isNaN(initialmovenumber) || initialmovenumber < 1) {
+      // FENs without move counters (e.g., custom variant start FENs) start at move 1
       initialmovenumber = 1;
     }
     this.MoveTree.SetInitialCondition(initialmovenumber, initialmoverround, 2);
@@ -1519,7 +1563,13 @@ class GameTree {
           moveelement.classList.add("current-move");
           moveelement.title = "This is current move.";
         }
-        moveelement.onclick = onMoveElementClicked;
+        ((this_element) => {
+          this_element.onclick = () => {
+            if (isGameStarted.checked) {
+              onMoveElementClicked(this_element);
+            }
+          };
+        })(moveelement);
         movesparagraph.appendChild(moveelement);
         if (tokens[i].Move.TextAfter) {
           parsedtext = moveutil.ParseTextActions(tokens[i].Move.TextAfter);
@@ -1674,6 +1724,39 @@ for (i = 0; i < maxmultipvcount; i++) {
 }
 
 document.dispatchEvent(new Event("onpageload"));
+
+function getEvaluationDescription(eval_num, is_mate) {
+  const better_side = eval_num > 0 ? "First" : eval_num < 0 ? "Second" : "none";
+  const score = Math.abs(eval_num);
+  if (better_side == "none") {
+    return "The position is equal";
+  }
+  if (is_mate) {
+    if (eval_num == 0) {
+      return "The game has ended";
+    } else {
+      return `${better_side} mover can win in ${score} move(s)`;
+    }
+  } else {
+    if (score < 0.2) {
+      return "The position is equal";
+    } else if (score < 0.4) {
+      return `${better_side} mover is minimally better`;
+    } else if (score < 0.8) {
+      return `${better_side} mover is slightly better`;
+    } else if (score < 1.5) {
+      return `${better_side} mover is better`;
+    } else if (score < 2.5) {
+      return `${better_side} mover is clearly better`;
+    } else if (score < 5) {
+      return `${better_side} mover has a decisive advantage`;
+    } else if (score < 10) {
+      return `${better_side} mover is winning`;
+    } else {
+      return `${better_side} mover is clearly winning`;
+    }
+  }
+}
 
 function convertChessgroundXKeyToSquare(key) {
   const ranks = [
@@ -1886,6 +1969,7 @@ function initBoard(variant) {
       },
     },
     draggable: {
+      enabled: dragMove.checked || isBoardSetup.checked,
       showGhost: true,
     },
     selectable: {
@@ -1996,6 +2080,9 @@ function initBoard(variant) {
     pocketTopEl.classList.remove("no-inital-pocket-piece");
     pocketBottomEl.classList.remove("no-inital-pocket-piece");
   }
+
+  pBoardOrientation.textContent = "white";
+  pBoardOrientation.click();
 }
 
 function forceCoordinateRecalculation() {
@@ -2066,6 +2153,7 @@ function rerenderChessgroundPockets(falsefen) {
 }
 
 function redrawChessground(customFEN) {
+  closePromotionChoice();
   let fenBoard = "";
   if (customFEN) {
     fenBoard = customFEN;
@@ -2091,6 +2179,7 @@ function redrawChessground(customFEN) {
       },
     },
     draggable: {
+      enabled: dragMove.checked || isBoardSetup.checked,
       showGhost: true,
     },
     selectable: {
@@ -2755,18 +2844,25 @@ function parseBoardMarkers(boardmarkers, movercolor) {
 }
 
 //This function must be called as onclick() function of a HTMLElement
-function onMoveElementClicked() {
+function onMoveElementClicked(moveelement) {
+  let this_element = moveelement;
+  if (!(moveelement instanceof HTMLElement)) {
+    this_element = this;
+  }
   chessground_mini.set({
-    fen: this.fenstr,
+    fen: this_element.fenstr,
     orientation: chessground.state.orientation,
-    turnColor: this.moveturn,
-    check: this.checked,
-    lastMove: this.lastmove,
+    turnColor: this_element.moveturn,
+    check: this_element.checked,
+    lastMove: this_element.lastmove,
     notation: chessground.state.notation,
   });
   chessground_mini.setAutoShapes([]);
-  if (this.boardmarkers) {
-    let parsedmarkers = parseBoardMarkers(this.boardmarkers, this.moveturn);
+  if (this_element.boardmarkers) {
+    let parsedmarkers = parseBoardMarkers(
+      this_element.boardmarkers,
+      this_element.moveturn,
+    );
     //The arrows can be drawed correctly only when the board is visible, so we have to wait for the browser rendering the board.
     window.setTimeout(() => {
       highlightMoveOnBoard(
@@ -2779,11 +2875,11 @@ function onMoveElementClicked() {
       );
     }, 100);
   }
-  chessgroundMini.startingfen = this.startingfen;
-  chessgroundMini.moves = this.moves;
-  //console.log(this.fenstr, this.moveturn, this.checked, this.lastmove);
+  chessgroundMini.startingfen = this_element.startingfen;
+  chessgroundMini.moves = this_element.moves;
+  //console.log(this_element.fenstr, this_element.moveturn, this_element.checked, this_element.lastmove);
   if (chessgroundMini.style.display == "none") {
-    const rect = this.getBoundingClientRect();
+    const rect = this_element.getBoundingClientRect();
     const mainrect = divMain.getBoundingClientRect();
     let chessgroundminirect = chessgroundMini.getBoundingClientRect();
     while (chessgroundminirect.width == 0) {
@@ -2820,7 +2916,7 @@ function onMoveElementClicked() {
       chessgroundMini.style.display = "";
     }, 25);
   }
-  if (this.gameresult != "*") {
+  if (this_element.gameresult != "*") {
     let elem = document.getElementById("gameresultcontainermini");
     while (elem) {
       chessgroundMiniBoardWrapper.removeChild(elem);
@@ -2846,7 +2942,7 @@ function onMoveElementClicked() {
     //let wrapperrect = chessgroundMiniBoardWrapper.getBoundingClientRect();
 
     //let chessgroundminirect = chessgroundMini.getBoundingClientRect();
-    spangameresultmini.innerText = this.gameresult;
+    spangameresultmini.innerText = this_element.gameresult;
     //spangameresultmini.style.left = `${(operationrect.width / chessgroundminirect.width + wrapperrect.width / 2 / chessgroundminirect.width) * 100}%`;
     //spangameresultmini.style.top = "50%";
     div.appendChild(spangameresultmini);
@@ -3370,7 +3466,8 @@ function getUsedPieceID(variant, isfischerrandom) {
   window.suppressExpectedFfishProbeErrors = true;
   try {
     validPieceID = pieces.filter((element) => {
-      return ffish.validateFen(element, variant, isfischerrandom) != -10;
+      let result = ffish.validateFen(element, variant, isfischerrandom);
+      return result != -10 && result != -12;
     });
   } finally {
     window.suppressExpectedFfishProbeErrors = false;
@@ -3833,7 +3930,8 @@ function getNotation(
         const variants = ffish.variants().split(" ");
         let ucimoves = ucimovestr.trim();
         if (variants.includes(variant)) {
-          if (ffish.validateFen(startfen, variant, is960) >= 0) {
+          // if (ffish.validateFen(startfen, variant, is960) >= 0)
+          if (1) {
             let tmpboard = new ffish.Board(variant, startfen, is960);
             let moveslist = ucimoves.split(/[ ]+/).reverse();
             let result = "";
@@ -4320,6 +4418,11 @@ createFfishModule().then((loadedModule) => {
     return { module: nextModule, loaded, failed };
   };
 
+  // Variants saved in the variant editor. The UI loads them into the engine.
+  const savedvariants = myvariants.loadLibrary();
+  if (savedvariants.length > 0) {
+    ffish.loadVariantConfig(myvariants.libraryText(savedvariants));
+  }
   initBoard(dropdownVariant.value);
   soundMove.volume = rangeVolume.value;
   soundCapture.volume = rangeVolume.value;
@@ -4486,6 +4589,8 @@ createFfishModule().then((loadedModule) => {
     chessground.toggleOrientation();
     chessground_mini.toggleOrientation();
     themedetector.SetOrientation(chessground.state.orientation);
+    pBoardOrientation.textContent = chessground.state.orientation;
+    pBoardOrientation.click();
     updateInnerCoordinateColor(chessground);
     updateSpellPotionPresentation();
   };
@@ -5031,6 +5136,8 @@ createFfishModule().then((loadedModule) => {
         orientation: "black",
       });
       updateInnerCoordinateColor(chessground);
+      pBoardOrientation.textContent = "black";
+      pBoardOrientation.click();
     }
     if (
       playWhite.checked == false &&
@@ -5041,6 +5148,8 @@ createFfishModule().then((loadedModule) => {
         orientation: "white",
       });
       updateInnerCoordinateColor(chessground);
+      pBoardOrientation.textContent = "white";
+      pBoardOrientation.click();
     }
     themedetector.SetOrientation(chessground.state.orientation);
     timerElapsePreviousPlayer = false;
@@ -5062,6 +5171,7 @@ createFfishModule().then((loadedModule) => {
           dests: EmptyMap,
         },
         draggable: {
+          enabled: true,
           deleteOnDropOff: true,
         },
       });
@@ -5145,6 +5255,7 @@ createFfishModule().then((loadedModule) => {
           dests: EmptyMap,
         },
         draggable: {
+          enabled: true,
           deleteOnDropOff: true,
         },
       });
@@ -5216,6 +5327,14 @@ createFfishModule().then((loadedModule) => {
   };
 
   positionVariantTxt.onchange = onSelectPositionVariantsFile;
+
+  dragMove.onchange = function () {
+    chessground.set({
+      draggable: {
+        enabled: dragMove.checked || isBoardSetup.checked,
+      },
+    });
+  };
 
   clickClickMove.onchange = function () {
     if (clickClickMove.checked == true) {
@@ -5511,7 +5630,7 @@ createFfishModule().then((loadedModule) => {
               showevalnum = multipvrecord[k][1].toFixed(2).toString();
             }
           }
-          pvinfostr += `${k > 0 ? "<hr />" : ""}Principal Variation ${k + 1}: (Depth: Average ${multipvrecord[k][5] > -1 ? multipvrecord[k][5] : "❓"} Max ${multipvrecord[k][6] > -1 ? multipvrecord[k][6] : "❓"}) <evalnum>${showevalnum}</evalnum> ${getNotation(
+          pvinfostr += `${k > 0 ? "<hr />" : ""}<evalnum>${showevalnum}</evalnum><span class="pvmeta">d${multipvrecord[k][5] > -1 ? multipvrecord[k][5] : "?"}/${multipvrecord[k][6] > -1 ? multipvrecord[k][6] : "?"}</span> ${getNotation(
             dropdownNotationSystem[dropdownNotationSystem.selectedIndex].value,
             board.variant(),
             board.fen(),
@@ -5541,7 +5660,8 @@ createFfishModule().then((loadedModule) => {
       }
       let maxdepth = Math.max(...depthlist);
       let maxseldepth = Math.max(...seldepthlist);
-      evalinfo.innerText = `Depth (Average): ${maxdepth > 0 ? maxdepth : "❓"}\nSelective Depth (Max): ${maxseldepth > 0 ? maxseldepth : "❓"}\nNodes: ${nodeinfo}\nNodes Per Second: ${npsinfo}\nTime: ${timeinfo}`;
+      evalinfo.textContent = `depth ${maxdepth > 0 ? maxdepth : "❓"}/${maxseldepth > 0 ? maxseldepth : "❓"} · ${formatCount(nodeinfo)} nodes · ${formatCount(npsinfo)} n/s · ${formatSecondsShort(timeinfo)}`;
+      evalinfo.title = `Depth (Average depth): ${maxdepth > 0 ? maxdepth : "❓"}\nSelective Depth (Max depth): ${maxseldepth > 0 ? maxseldepth : "❓"}\nSearched Nodes: ${nodeinfo} positions\nNodes Searched Per Second: ${npsinfo} nodes/s\nTime Elapsed: ${timeinfo} ms`;
     } else if (text.includes("bestmove")) {
       let textparselist = text.split(" ");
       if (board.turn()) {
@@ -5598,32 +5718,37 @@ createFfishModule().then((loadedModule) => {
       let matemoves = multipvrecord[bestpv][1];
       if (isNaN(matemoves) || matemoves == null) {
         evaluationBar.style.width = "50%";
-        evalscore.innerText = "Mate in ❓";
-      } else if (matemoves > 0) {
-        evaluationBar.style.width = "100%";
-        evalscore.innerText = "Mate in " + matemoves.toString();
-      } else if (matemoves < 0) {
-        evaluationBar.style.width = "0%";
-        evalscore.innerText = "Mate in " + (-1 * matemoves).toString();
+        evalscore.textContent = "Mate in ❓";
+        evalcomment.textContent = "The evaluation is invalid";
       } else {
-        if (board.turn()) {
-          evaluationBar.style.width = "0%";
-          evalscore.innerText = "Checkmate";
-        } else {
+        if (matemoves > 0) {
           evaluationBar.style.width = "100%";
-          evalscore.innerText = "Checkmate";
+          evalscore.textContent = "Mate in " + matemoves.toString();
+        } else if (matemoves < 0) {
+          evaluationBar.style.width = "0%";
+          evalscore.textContent = "Mate in " + (-1 * matemoves).toString();
+        } else {
+          if (board.turn()) {
+            evaluationBar.style.width = "0%";
+            evalscore.textContent = "Checkmate";
+          } else {
+            evaluationBar.style.width = "100%";
+            evalscore.textContent = "Checkmate";
+          }
         }
+        evalcomment.textContent = getEvaluationDescription(matemoves, true);
       }
     } else {
       evaluation = multipvrecord[bestpv][1];
       if (isNaN(evaluation) || evaluation == null) {
-        evalscore.innerText = "❓";
+        evalscore.textContent = "❓";
         evaluationBar.style.width = "50%";
+        evalcomment.textContent = "The evaluation is invalid";
       } else {
         if (evaluation > 0) {
-          evalscore.innerText = "+" + evaluation.toFixed(2).toString();
+          evalscore.textContent = "+" + evaluation.toFixed(2).toString();
         } else {
-          evalscore.innerText = evaluation.toFixed(2);
+          evalscore.textContent = evaluation.toFixed(2);
         }
         if (evaluation <= -9.8) {
           evaluationBar.style.width = "1%";
@@ -5633,6 +5758,7 @@ createFfishModule().then((loadedModule) => {
           evaluationBar.style.width =
             parseInt((evaluation * 100 + 1000) / 20).toString() + "%";
         }
+        evalcomment.textContent = getEvaluationDescription(evaluation, false);
       }
     }
     bestmove = multipvrecord[bestpv][2];
@@ -5717,10 +5843,17 @@ createFfishModule().then((loadedModule) => {
     while (availablemovelist.length > 1) {
       availablemovelist.removeChild(availablemovelist[1]);
     }
+    let notationindex = simplenotations.indexOf(
+      dropdownNotationSystem[dropdownNotationSystem.selectedIndex].value,
+    );
+    let notation = ffish.Notation.SAN;
+    if (notationindex >= 0) {
+      notation = ffishnotationobjects[notationindex];
+    }
     moves.forEach((val) => {
       let opt = document.createElement("option");
       opt.value = val;
-      opt.text = `${val} (${board.sanMove(val)})`;
+      opt.text = `${val} (${board.sanMove(val, notation)})`;
       availablemovelist.appendChild(opt);
     });
     if (moves.length < 1) {
@@ -5787,7 +5920,7 @@ createFfishModule().then((loadedModule) => {
       }, 20);
     };
 
-  checkBoxInnerCoordinate.onchange = function () {
+  checkBoxInnerCoordinate.oninput = function () {
     updateInnerCoordinateColor(chessground);
   };
 
@@ -6665,10 +6798,161 @@ function isCapture(board, move) {
   return false;
 }
 
+// Describe a promotion, demotion or gating option of a move for showPromotionChoice()
+// option: a piece letter, "+" (promote), "-" (demote) or "=" (keep)
+// piece: the chessgroundx piece that is moved or dropped
+// uci: the move with the option applied (without any gating move after ",")
+function describePromotionOption(option, piece, uci, legalmoves) {
+  const legalmove = legalmoves.find((m) => m.split(",")[0] == uci);
+  const san = legalmove ? board.sanMove(legalmove) : uci;
+  let result = null;
+  if (piece) {
+    // Promoted roles are prefixed with "p", e.g. "pp-piece" for a tokin
+    const promoted = piece.role.indexOf("-") == 2;
+    let role = piece.role;
+    if (option == "+") {
+      role = promoted ? role : "p" + role;
+    } else if (option == "-") {
+      role = promoted ? role.substring(1) : role;
+    } else if (option != "=") {
+      role = util.roleOf(option);
+    }
+    result = { role: role, color: piece.color };
+  }
+  return {
+    value: option,
+    piece: result,
+    label: san,
+    // In SAN a gated piece is written after "/", e.g. "Nc3/H"
+    gating: /^[a-z]$/.test(option) && san.split(",")[0].includes("/"),
+  };
+}
+
+// Let the player pick one of several promotion or gating options on top of the board.
+// choices: list of { value, piece, label }, a null piece shows an empty choice
+// anchor: chessgroundx key of the square the choices start from
+// callback: called with the value of the chosen option, or null if cancelled
+function showPromotionChoice(choices, anchor, callback) {
+  closePromotionChoice();
+  const container = chessgroundEl.querySelector("cg-container");
+  if (!container) {
+    callback(null);
+    return;
+  }
+  // Offer keeping the piece unchanged last, furthest from the anchor square
+  choices = choices
+    .filter((c) => c.value != "=")
+    .concat(choices.filter((c) => c.value == "="));
+  const orientation = chessground.state.orientation;
+  const width = chessground.state.dimensions.width;
+  const height = chessground.state.dimensions.height;
+  const pos = util.key2pos(anchor);
+  const col = orientation == "white" ? pos[0] : width - 1 - pos[0];
+  const row = orientation == "white" ? height - 1 - pos[1] : pos[1];
+  const count = choices.length;
+  const cells = [];
+  if (count <= height) {
+    // Stack the choices from the anchor square towards the board center
+    const step = row < height / 2 ? 1 : -1;
+    const first =
+      step > 0 ? Math.min(row, height - count) : Math.max(row, count - 1);
+    for (let i = 0; i < count; i++) {
+      cells.push([col, first + step * i]);
+    }
+  } else {
+    // Too many choices for one file, show them as a grid in the center
+    let cols = Math.min(width, Math.ceil(Math.sqrt(count)));
+    if (Math.ceil(count / cols) > height) {
+      cols = Math.min(width, Math.ceil(count / height));
+    }
+    const rows = Math.ceil(count / cols);
+    const left = Math.floor((width - cols) / 2);
+    const top = Math.floor((height - rows) / 2);
+    for (let i = 0; i < count; i++) {
+      cells.push([left + (i % cols), top + Math.floor(i / cols)]);
+    }
+  }
+
+  const overlay = document.createElement("div");
+  overlay.className = "promotion-choice";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-label", "Choose a move option");
+  const select = (value) => {
+    closePromotionChoice();
+    callback(value);
+  };
+  const buttons = choices.map((choice, i) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "promotion-choice-option";
+    button.title = choice.label;
+    button.setAttribute("aria-label", choice.label);
+    button.style.left = `${(cells[i][0] * 100) / width}%`;
+    button.style.top = `${(cells[i][1] * 100) / height}%`;
+    button.style.width = `${100 / width}%`;
+    button.style.height = `${100 / height}%`;
+    if (choice.piece) {
+      const pieceEl = document.createElement("piece");
+      pieceEl.className = util.pieceClasses(choice.piece, orientation);
+      button.appendChild(pieceEl);
+    } else {
+      button.classList.add("empty");
+    }
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      select(choice.value);
+    });
+    overlay.appendChild(button);
+    return button;
+  });
+  overlay.addEventListener("click", () => select(null));
+  // Keep chessground and the page from handling presses on the overlay
+  ["mousedown", "touchstart", "contextmenu"].forEach((type) =>
+    overlay.addEventListener(type, (event) => event.stopPropagation()),
+  );
+  const onKeyDown = (event) => {
+    if (!overlay.isConnected) {
+      closePromotionChoice();
+      return;
+    }
+    let value = null;
+    if (event.key == "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      select(null);
+      return;
+    } else if (
+      event.key.length == 1 &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey
+    ) {
+      value = choices.find((c) => c.value == event.key.toLowerCase());
+    }
+    if (value) {
+      event.preventDefault();
+      event.stopPropagation();
+      select(value.value);
+    }
+  };
+  document.addEventListener("keydown", onKeyDown, true);
+  container.appendChild(overlay);
+  promotionChoice = { overlay: overlay, onKeyDown: onKeyDown };
+  buttons[0].focus({ preventScroll: true });
+}
+
+function closePromotionChoice() {
+  if (!promotionChoice) {
+    return;
+  }
+  promotionChoice.overlay.remove();
+  document.removeEventListener("keydown", promotionChoice.onKeyDown, true);
+  promotionChoice = null;
+}
+
 function afterChessgroundMove(orig, dest, metadata) {
   // Auto promote to queen for now
   let promotion = quickPromotionPiece.value;
-  let gating = "";
   let i = 0;
 
   if (isBoardSetup.checked) {
@@ -6814,37 +7098,46 @@ function afterChessgroundMove(orig, dest, metadata) {
     choice = promotion;
     console.log(`Using quick promotion: ${promotion}`);
   } else if (possiblepromotions.length > 1) {
-    //if there are more than one option
-    while (true) {
-      choice = prompt(
-        `There are multiple choices for the additional move suffix. They are\n${possiblepromotions}\n, where = means no additional suffix. Now please enter your choice: `,
-        "",
-      );
-      if (choice == null) {
-        afterMove(null, false);
-        return;
-      }
-      if (choice.length == 0) {
-        alert(
-          `Bad input: ${choice} . You should enter one of ${possiblepromotions}.`,
-        );
-        continue;
-      }
-      if (possiblepromotions.includes(choice)) {
-        break;
-      } else {
-        alert(
-          `Bad input: ${choice} . You should enter one of ${possiblepromotions}.`,
-        );
-        continue;
-      }
+    //if there are more than one option, let the player pick one on the board
+    const piece = chessground.state.boardState.pieces.get(dest);
+    const choices = possiblepromotions.map((option) =>
+      describePromotionOption(
+        option,
+        piece,
+        move + (option == "=" ? "" : option),
+        legalmoves,
+      ),
+    );
+    // Gating pieces (e.g. seirawan) appear on the origin square of the move
+    const gating = choices.some((c) => c.gating);
+    if (gating) {
+      choices.forEach((c) => {
+        if (c.value == "=") {
+          c.piece = null;
+          c.label = `${c.label} (no gating)`;
+        }
+      });
     }
+    showPromotionChoice(choices, gating ? orig : dest, (selected) => {
+      if (selected == null) {
+        afterMove(null, false);
+      } else {
+        finishChessgroundMove(move, capture, selected, possiblegatings);
+      }
+    });
+    return;
   } else if (possiblepromotions.length == 1) {
     //if there is only one option
     choice = possiblepromotions[0];
   } else {
     console.log("Did you make an illegal move? Why is there no legal action?");
   }
+  finishChessgroundMove(move, capture, choice, possiblegatings);
+}
+
+function finishChessgroundMove(move, capture, choice, possiblegatings) {
+  let promotion = "";
+  let gating = "";
   console.log(`final move choice: ${choice}`);
 
   if (choice == null || choice == undefined) {
@@ -7076,6 +7369,13 @@ function afterChessgroundDrop(piece, dest, metadata) {
   let promotion = quickPromotionPiece.value;
   let i = 0;
 
+  // A pocket piece was dropped while a choice was still open
+  if (promotionChoice) {
+    closePromotionChoice();
+    afterMove(null, false);
+    return;
+  }
+
   if (isBoardSetup.checked) {
     chessground.set({
       movable: {
@@ -7188,37 +7488,37 @@ function afterChessgroundDrop(piece, dest, metadata) {
     choice = promotion;
     console.log(`Using quick promotion: ${promotion}`);
   } else if (possiblepromotions.length > 1) {
-    //if there are more than one option
-    while (true) {
-      choice = prompt(
-        `There are multiple chioces that you can keep/promote your dropped piece. They are\n${possiblepromotions}\n, where + means promote, = means keep. Now please enter your choice: `,
-        "",
-      );
-      if (choice == null) {
-        afterMove(null, false);
-        return;
-      }
-      if (choice.length == 0 || choice.length > 1) {
-        alert(
-          `Bad input: ${choice} . You should enter exactly one character among ${possiblepromotions}.`,
-        );
-        continue;
-      }
-      if (possiblepromotions.includes(choice)) {
-        break;
-      } else {
-        alert(
-          `Bad input: ${choice} . You should enter exactly one character among ${possiblepromotions}.`,
-        );
-        continue;
-      }
-    }
+    //if there are more than one option, let the player pick one on the board
+    showPromotionChoice(
+      possiblepromotions.map((option) =>
+        describePromotionOption(
+          option,
+          piece,
+          (option == "=" ? "" : option) + move,
+          legalmoves,
+        ),
+      ),
+      dest,
+      (selected) => {
+        if (selected == null) {
+          afterMove(null, false);
+        } else {
+          finishChessgroundDrop(move, selected);
+        }
+      },
+    );
+    return;
   } else if (possiblepromotions.length == 1) {
     //if there is only one option
     choice = possiblepromotions[0];
   } else {
     console.log("Did you make an illegal drop? Why is there no legal action?");
   }
+  finishChessgroundDrop(move, choice);
+}
+
+function finishChessgroundDrop(move, choice) {
+  let promotion = "";
   console.log(`final choice: ${choice}`);
 
   if (choice == null) {
@@ -7229,8 +7529,12 @@ function afterChessgroundDrop(piece, dest, metadata) {
     promotion = choice;
   }
 
-  board.push(promotion + move);
-  afterMove(promotion + move, false);
+  let finalmove = promotion + move;
+
+  if (!board.push(finalmove)) {
+    finalmove = null;
+  }
+  afterMove(finalmove, false);
 }
 
 function afterMove(move, capture, alreadyApplied = false) {
@@ -7414,6 +7718,7 @@ function disableBoardMove() {
       color: undefined,
     },
     draggable: {
+      enabled: dragMove.checked,
       deleteOnDropOff: false,
     },
   });
@@ -7426,6 +7731,7 @@ function enableBoardMove() {
       dests: getDests(board),
     },
     draggable: {
+      enabled: dragMove.checked || isBoardSetup.checked,
       deleteOnDropOff: isBoardSetup.checked,
     },
   });
@@ -7979,14 +8285,15 @@ function updatePGNDivision(forceupdate = false) {
 }
 
 function updateChessground(showresult) {
+  closePromotionChoice();
   const boardfenval = board.fen();
   const boardfenvallist = boardfenval.split(" ");
-  currentBoardFen.textContent = `Current Board FEN:  ${boardfenval}`;
+  currentBoardFen.textContent = boardfenval;
   updateSpellPotionPresentation();
 
   if (boardfenvallist.length == 7) {
     const checknums = boardfenvallist[4].split("+");
-    pcheckCounts.textContent = `White remaining checks: ${checknums[1]} - Black remaining checks: ${checknums[0]}`;
+    pcheckCounts.textContent = `First mover remaining checks: ${checknums[1]} ·········· Second mover remaining checks: ${checknums[0]}`;
     pcheckCounts.hidden = false;
   } else {
     pcheckCounts.textContent = "";

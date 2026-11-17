@@ -69,7 +69,7 @@
 #"@" works on both piece theme and board theme.
 
 #There may be some bugs in the code reading this file. If you meet one, please report it as an issue at:
-#https://github.com/ianfab/fairyground/issues
+#https://github.com/fairy-stockfish/fairyground/issues
 
 
 *|meridaletters,cburnettletters,lettertiles,letters,blindfold,userdefined|
@@ -91,7 +91,7 @@ khans|khans|
 shinobiplus|shinobiplus|
 
 kyotoshogi|kyoto|minishogiboard
-shogi|portella2kanji|shogiboard
+shogi|portella2kanji,ryoko1kanji|shogiboard
 minishogi|@shogi|minishogiboard
 antiminishogi|@shogi|minishogiboard
 checkshogi|@shogi|@shogi

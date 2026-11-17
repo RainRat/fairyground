@@ -9,6 +9,8 @@ const WebSocketServer = WebSocket.Server;
 const PathSplitterMatcher = new RegExp("/", "g");
 const JSONSplitterMatcher = new RegExp("(?<=\\:|\\;|\\,)", "g");
 const OutputDirectory = "/public";
+const OutputDirectoryRoot = OutputDirectory + "/";
+
 let port = 5015;
 
 function GenerateErrorPage(
@@ -200,7 +202,11 @@ if (cluster.isMaster) {
             "No suggestions available.",
           ),
         );
-    } else if (req.path == "" || req.path == "/") {
+    } else if (
+      req.path == "" ||
+      req.path == "/" ||
+      req.path == OutputDirectoryRoot
+    ) {
       res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
       res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
       next();
@@ -323,6 +329,11 @@ if (cluster.isMaster) {
   app.use(OutputDirectory, express.static(OutputDirectory.slice(1)));
 
   app.all("/", function (req, res) {
+    console.log("[HTTP Server Worker %d] Redirect to index page.", process.pid);
+    res.redirect(`${OutputDirectory}/index.html`);
+  });
+
+  app.all(OutputDirectoryRoot, function (req, res) {
     console.log("[HTTP Server Worker %d] Redirect to index page.", process.pid);
     res.redirect(`${OutputDirectory}/index.html`);
   });
@@ -897,7 +908,12 @@ if (cluster.isMaster) {
 
   const interval = setInterval(function ping() {
     wss.clients.forEach(function each(ws) {
-      if (ws.isAlive === false) return ws.terminate();
+      if (ws.isAlive === false) {
+        console.warn(
+          `[WebSocket Server] A client is no longer alive. Terminating connection.`,
+        );
+        ws.terminate();
+      }
       ws.isAlive = false;
       ws.ping(noop);
     });
