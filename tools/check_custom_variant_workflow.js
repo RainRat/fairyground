@@ -70,17 +70,20 @@ console.log("Checking Fairyground custom variant workflow...");
   "node_modules/ffish-es6/ffish.js",
   "node_modules/ffish-es6/ffish.wasm",
   "public/variantsettings.txt",
-  "public/advanced.html",
+  "public/index.html",
   "public/bundle.js",
+  "public/lib/varianteditor.js",
+  "public/lib/browser-stack.json",
+  "public/assets/fork-features.css",
 ].forEach(expectFile);
 
 expectText(
-  "src/html/advanced.html",
+  "src/html/index.html",
   "Apply VariantPath",
   "inline VariantPath control",
 );
 expectText(
-  "src/html/advanced.html",
+  "src/html/index.html",
   "variantpath-inline",
   "VariantPath input id",
 );
@@ -110,12 +113,12 @@ expectText(
   "engine edge-insert move validation",
 );
 expectText(
-  "src/html/advanced.html",
+  "public/assets/fork-features.css",
   ".edge-insert-arrow",
   "edge-insert arrow styling",
 );
 expectText(
-  "src/html/advanced.html",
+  "src/html/index.html",
   "syncDerivedPositionState",
   "advanced derived-state sync",
 );
@@ -159,7 +162,7 @@ if (optionalVariantsPath) {
 console.log("");
 console.log("Manual browser smoke test:");
 console.log("1. Start `node server.js`.");
-console.log("2. Open http://localhost:5015/public/advanced.html and hard refresh.");
+console.log("2. Open http://localhost:5015/public/ and hard refresh.");
 console.log("3. Confirm built-in variants appear on startup.");
 console.log("4. Load Fairy-Stockfish-X in the three engine slots.");
 console.log("5. Load variants.ini.");

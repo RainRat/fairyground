@@ -45,6 +45,7 @@
     <link rel="stylesheet" href="assets/theme-backgrounds.css" />
     <link rel="stylesheet" href="assets/theme-default.css" />
     <link rel="stylesheet" href="assets/app.css" />
+    <link rel="stylesheet" href="assets/fork-features.css" />
     <script>
       // Load the saved (or default dark) UI theme before the first paint so
       // the page does not flash light before the theme system starts.
@@ -106,6 +107,7 @@
       let themes = [[], [], []];
       let themenames = [[], []];
       let variantsettings = [[], [], [], [], []];
+      window.variantsettingsHexBoard = new Set();
       let allvariants = [];
       let uithemes = [[], []];
       let currentthemeobj = null;
@@ -498,16 +500,7 @@
           );
         }
         if (themesloaded && positionvariantsloaded && variantsettingsloaded) {
-          document
-            .getElementById("updatevarianttypedropdown")
-            .dispatchEvent(new Event("click"));
-          console.log(
-            "%c Variant System %c READY %c Variant subsystem is ready.",
-            "color: #fff; background: #5f5f5f",
-            "color: #fff; background: #4bc729",
-            "",
-          );
-          variantsystemready = true;
+          initializeVariantSystemIfReady();
         }
         document
           .getElementById("dropdown-variant")
@@ -814,50 +807,53 @@
       document.addEventListener("positionvariantsloaded", () => {
         positionvariantsloaded = true;
         if (pageloaded && themesloaded && variantsettingsloaded) {
-          document
-            .getElementById("updatevarianttypedropdown")
-            .dispatchEvent(new Event("click"));
-          console.log(
-            "%c Variant System %c READY %c Variant subsystem is ready.",
-            "color: #fff; background: #5f5f5f",
-            "color: #fff; background: #4bc729",
-            "",
-          );
-          variantsystemready = true;
+          initializeVariantSystemIfReady();
         }
       });
 
       document.addEventListener("themesloaded", () => {
         themesloaded = true;
         if (pageloaded && positionvariantsloaded && variantsettingsloaded) {
-          document
-            .getElementById("updatevarianttypedropdown")
-            .dispatchEvent(new Event("click"));
-          console.log(
-            "%c Variant System %c READY %c Variant subsystem is ready.",
-            "color: #fff; background: #5f5f5f",
-            "color: #fff; background: #4bc729",
-            "",
-          );
-          variantsystemready = true;
+          initializeVariantSystemIfReady();
         }
       });
 
       document.addEventListener("variantsettingsloaded", () => {
         variantsettingsloaded = true;
         if (pageloaded && positionvariantsloaded && themesloaded) {
-          document
-            .getElementById("updatevarianttypedropdown")
-            .dispatchEvent(new Event("click"));
-          console.log(
-            "%c Variant System %c READY %c Variant subsystem is ready.",
-            "color: #fff; background: #5f5f5f",
-            "color: #fff; background: #4bc729",
-            "",
-          );
-          variantsystemready = true;
+          initializeVariantSystemIfReady();
+        } else if (typeof seedVariantsFromVariantSettings == "function") {
+          seedVariantsFromVariantSettings();
         }
       });
+
+      function initializeVariantSystemIfReady() {
+        if (
+          variantsystemready ||
+          !pageloaded ||
+          !positionvariantsloaded ||
+          !themesloaded ||
+          !variantsettingsloaded
+        ) {
+          return;
+        }
+        if (typeof seedVariantsFromVariantSettings == "function") {
+          seedVariantsFromVariantSettings();
+        }
+        if (typeof syncVariantsFromFfish == "function") {
+          syncVariantsFromFfish();
+        }
+        if (typeof updateVariantTypeDropdown == "function") {
+          updateVariantTypeDropdown();
+        }
+        console.log(
+          "%c Variant System %c READY %c Variant subsystem is ready.",
+          "color: #fff; background: #5f5f5f",
+          "color: #fff; background: #4bc729",
+          "",
+        );
+        variantsystemready = true;
+      }
 
       document.addEventListener("uilayoutchange", (event) => {
         if (currentthemeobj instanceof UIThemeObject) {
@@ -1029,7 +1025,18 @@
             "getFileFromServer(url:string, doneCallback:function(string), errorCallback:function(Error) | undefined)",
           );
         }
-        fetch(url)
+        let resolvedUrl = url;
+        if (!/^(?:[a-z]+:)?\/\//i.test(url) && !url.startsWith("data:")) {
+          const trimmed = url.replace(/^\.\//, "").replace(/^\/+/, "");
+          const basePath = window.location.pathname.startsWith("/public/")
+            ? "/public/"
+            : "/";
+          resolvedUrl = new URL(
+            trimmed,
+            `${window.location.origin}${basePath}`,
+          ).toString();
+        }
+        fetch(resolvedUrl)
           .then((response) => {
             if (!response.ok) {
               throw new Error(
@@ -1043,7 +1050,7 @@
           })
           .catch((error) => {
             console.error(
-              `There has been a problem when fetching "${url}":`,
+              `There has been a problem when fetching "${resolvedUrl}":`,
               error,
             );
             if (typeof errorCallback == "function") {
@@ -1213,7 +1220,10 @@
                 continue;
               }
               variantdescriptionitem = rawText[i].split("|");
-              if (variantdescriptionitem.length != 5) {
+              if (
+                variantdescriptionitem.length != 5 &&
+                variantdescriptionitem.length != 6
+              ) {
                 console.warn(
                   `At line ${i + 1} in variantsettings.txt: Syntax error.`,
                 );
@@ -1248,6 +1258,12 @@
               variantsettings[2].push(variantdescriptionitem[2]);
               variantsettings[3].push(variantdescriptionitem[3]);
               variantsettings[4].push(variantdescriptionitem[4]);
+              if (
+                variantdescriptionitem.length == 6 &&
+                variantdescriptionitem[5].trim().toLowerCase() == "true"
+              ) {
+                window.variantsettingsHexBoard.add(variantdescriptionitem[0]);
+              }
             }
             //console.log(variantsettings);
           } else {
@@ -1255,6 +1271,7 @@
               `Bad data type from variantsettings.txt: ${typeof data}`,
             );
           }
+          m.redraw();
           if (dispatchevent) {
             document.dispatchEvent(new Event("variantsettingsloaded"));
           }
@@ -2131,6 +2148,7 @@
       const App = () => {
         let stockfish = null;
         let stockfish_state = "INIT"; // 'READY', 'FAILED'
+        let browser_stack = null;
         let engineoutput = "";
         let first_engine_output = "";
         let second_engine_output = "";
@@ -2141,6 +2159,13 @@
         let play_white = false;
         let play_black = false;
         let play_move = false;
+        // UCI bestmove replies do not carry a request id. Keep a stopped
+        // browser-engine search in flight until its terminal reply arrives, then
+        // start the newer request. This prevents a legal move from the old
+        // position being applied to the new one.
+        let browserSearchActive = false;
+        let browserSearchStopping = false;
+        let queuedBrowserGo = null;
         let review_mode = false;
         let board_setup_mode = false;
         let advanced_time_control = false;
@@ -2192,8 +2217,51 @@
         let engine_match_game_list = [];
         let timer;
 
+        window.maybeAutoPassTurn = () => {
+          if (!during_play || typeof board == "undefined" || board == null) {
+            return false;
+          }
+          if (typeof window.getForcedPassMove != "function") {
+            return false;
+          }
+          const legalMoves = board
+            .legalMoves()
+            .trim()
+            .split(" ")
+            .filter((move) => move != "");
+          const passMove = window.getForcedPassMove(legalMoves);
+          if (!passMove) {
+            return false;
+          }
+          setTimeout(() => {
+            if (!during_play || typeof board == "undefined" || board == null) {
+              return;
+            }
+            const currentLegalMoves = board
+              .legalMoves()
+              .trim()
+              .split(" ")
+              .filter((move) => move != "");
+            const currentPassMove = window.getForcedPassMove(currentLegalMoves);
+            if (currentPassMove == passMove) {
+              if (typeof window.applyCurrentBoardMove == "function") {
+                const applied = window.applyCurrentBoardMove(passMove);
+                if (
+                  applied &&
+                  typeof window.syncAfterForcedPassMove == "function"
+                ) {
+                  window.syncAfterForcedPassMove();
+                }
+              }
+            }
+          }, 0);
+          return true;
+        };
+
         let variants = [];
         let varianttypes = [];
+        let selectedVariant = "";
+        let selectedVariantType = "";
 
         let engine_list = [];
 
@@ -2479,21 +2547,23 @@
           play_move = false;
           stop(true);
           const variant = $("#dropdown-variant").value;
+          const effectiveVariant = variant === "" ? "chess" : variant;
           stockfish.postMessage(`ucinewgame`);
-          if (variant == "") {
-            stockfish.postMessage(`setoption name UCI_Variant value chess`);
-          } else {
-            stockfish.postMessage(
-              `setoption name UCI_Variant value ${variant}`,
-            );
-          }
+          stockfish.postMessage(
+            `setoption name UCI_Variant value ${effectiveVariant}`,
+          );
           stockfish.postMessage(
             `setoption name UCI_Chess960 value ${fischer_random_mode}`,
           );
           stockfish.postMessage(`position startpos`);
           if (fge.WebSocketStatus == "CONNECTED") {
             if (fge.first_engine) {
-              if (fge.first_engine.SetVariant(variant, fischer_random_mode)) {
+              if (
+                fge.first_engine.SetVariant(
+                  effectiveVariant,
+                  fischer_random_mode,
+                )
+              ) {
                 document.getElementById("whiteunsupportedvariant").hidden =
                   true;
               } else {
@@ -2502,7 +2572,12 @@
               }
             }
             if (fge.second_engine) {
-              if (fge.second_engine.SetVariant(variant, fischer_random_mode)) {
+              if (
+                fge.second_engine.SetVariant(
+                  effectiveVariant,
+                  fischer_random_mode,
+                )
+              ) {
                 document.getElementById("blackunsupportedvariant").hidden =
                   true;
               } else {
@@ -2512,7 +2587,10 @@
             }
             if (fge.analysis_engine) {
               if (
-                fge.analysis_engine.SetVariant(variant, fischer_random_mode)
+                fge.analysis_engine.SetVariant(
+                  effectiveVariant,
+                  fischer_random_mode,
+                )
               ) {
                 document.getElementById("analysisunsupportedvariant").hidden =
                   true;
@@ -2524,7 +2602,131 @@
           }
           resetTimer();
 
-          setVariantStylesheet(variant);
+          setVariantStylesheet(effectiveVariant);
+          window.setTimeout(() => {
+            const restartButton = document.getElementById("restart");
+            if (restartButton) {
+              restartButton.click();
+              return;
+            }
+            const resetButton = document.getElementById("reset");
+            if (resetButton) {
+              resetButton.click();
+            }
+          }, 10);
+        };
+
+        let derivedStateBoard = null;
+        let derivedStateBoardVariant = null;
+        let derivedStateBoardIs960 = null;
+        let derivedStateCacheKey = null;
+        let derivedStateCacheResult = false;
+
+        const resetDerivedStateCache = () => {
+          derivedStateCacheKey = null;
+        };
+
+        const getDerivedStateBoard = (variant, is960) => {
+          if (
+            derivedStateBoard &&
+            derivedStateBoardVariant == variant &&
+            derivedStateBoardIs960 == is960
+          ) {
+            return derivedStateBoard;
+          }
+          if (derivedStateBoard) {
+            derivedStateBoard.delete();
+          }
+          derivedStateBoard = new window.ffishlib.Board(
+            variant,
+            window.ffishlib.startingFen(variant),
+            is960,
+          );
+          derivedStateBoardVariant = variant;
+          derivedStateBoardIs960 = is960;
+          return derivedStateBoard;
+        };
+
+        const syncDerivedPositionState = () => {
+          const gamestatus = document.getElementById("gamestatus");
+          const stm = document.getElementById("label-stm");
+          const variant =
+            document.getElementById("dropdown-variant").value || "chess";
+          const fen = document.getElementById("fen").value.trim();
+          const moves = document.getElementById("move").value.trim();
+          const currentBoardFenText =
+            document.getElementById("currentboardfen")?.textContent || "";
+          const currentBoardFen = currentBoardFenText.trim();
+          const baseFen =
+            currentBoardFen.length > 0
+              ? currentBoardFen
+              : fen.length > 0
+                ? fen
+                : window.ffishlib
+                  ? window.ffishlib.startingFen(variant)
+                  : "";
+          const cacheKey = [
+            variant,
+            fischer_random_mode ? "960" : "classic",
+            baseFen,
+            currentBoardFen.length == 0 ? moves : "",
+          ].join("\u241f");
+
+          if (!window.ffishlib) {
+            resetDerivedStateCache();
+            stm.innerText = "undefined";
+            if (!during_play) {
+              gamestatus.innerText = "END";
+            }
+            return false;
+          }
+
+          if (derivedStateCacheKey === cacheKey) {
+            return derivedStateCacheResult;
+          }
+
+          try {
+            const tmpboard = getDerivedStateBoard(variant, fischer_random_mode);
+            tmpboard.setFen(baseFen);
+            if (
+              currentBoardFen.length == 0 &&
+              moves.length > 0 &&
+              !tmpboard.pushMoves(moves)
+            ) {
+              resetDerivedStateCache();
+              stm.innerText = "undefined";
+              if (!during_play) {
+                gamestatus.innerText = "END";
+              }
+              derivedStateCacheResult = false;
+              return false;
+            }
+
+            stm.innerText = tmpboard.turn() ? "white" : "black";
+            if (
+              tmpboard.isGameOver() ||
+              tmpboard.isGameOver(true) ||
+              tmpboard.isGameOver(false)
+            ) {
+              gamestatus.innerText = "END";
+            } else {
+              gamestatus.innerText = tmpboard.turn()
+                ? "PLAYING_WHITE"
+                : "PLAYING_BLACK";
+            }
+            derivedStateCacheKey = cacheKey;
+            derivedStateCacheResult = true;
+            return true;
+          } catch (err) {
+            resetDerivedStateCache();
+            console.warn("Failed to sync derived position state:", err);
+            stm.innerText = "undefined";
+            if (!during_play) {
+              gamestatus.innerText = "END";
+            }
+            derivedStateCacheResult = false;
+            return false;
+          }
         };
 
         const setFen = (
@@ -2549,6 +2751,13 @@
             stockfish.postMessage(`position fen ${fen} moves ${moves}`);
           } else {
             stockfish.postMessage(`position startpos moves ${moves}`);
+          }
+          syncDerivedPositionState();
+          if (
+            typeof window.maybeAutoPassTurn == "function" &&
+            window.maybeAutoPassTurn()
+          ) {
+            return;
           }
           const stm = $("#label-stm").innerText;
           if (fge.WebSocketStatus == "CONNECTED") {
@@ -2728,7 +2937,7 @@
               (play_black && stm == "black") ||
               analysis_mode)
           ) {
-            setTimeout(go(false, false), 10);
+            setTimeout(() => go(false, false), 10);
           } else if (automatically_start_engine_thinking) {
             if (fge.first_engine) {
               if (
@@ -2737,7 +2946,7 @@
                 stm != "undefined" &&
                 play_white
               ) {
-                setTimeout(go(true, false), 10);
+                setTimeout(() => go(true, false), 10);
               }
             }
             if (fge.second_engine) {
@@ -2747,7 +2956,7 @@
                 stm != "undefined" &&
                 play_black
               ) {
-                setTimeout(go(false, true), 10);
+                setTimeout(() => go(false, true), 10);
               }
             }
             if (
@@ -2961,6 +3170,13 @@
           black_engine_ponder_and_human_white,
         ) => {
           if (board_setup_mode) {
+            return;
+          }
+          if (browserSearchStopping) {
+            queuedBrowserGo = [
+              white_engine_ponder_and_human_black,
+              black_engine_ponder_and_human_white,
+            ];
             return;
           }
           return_early = play_move;
@@ -3196,13 +3412,13 @@
                   if (clear_log) {
                     engineoutput = "";
                   }
-                  stockfish.postMessage(`go ${args}`);
+                  startBrowserSearch(args);
                 }
               } else {
                 if (clear_log) {
                   engineoutput = "";
                 }
-                stockfish.postMessage(`go ${args}`);
+                startBrowserSearch(args);
               }
             } else if (stm == "white") {
               if (fge.first_engine) {
@@ -3262,13 +3478,13 @@
                   if (clear_log) {
                     engineoutput = "";
                   }
-                  stockfish.postMessage(`go ${args}`);
+                  startBrowserSearch(args);
                 }
               } else if (!black_engine_ponder_and_human_white) {
                 if (clear_log) {
                   engineoutput = "";
                 }
-                stockfish.postMessage(`go ${args}`);
+                startBrowserSearch(args);
               }
               if (fge.second_engine) {
                 if (fge.second_engine.IsUsing) {
@@ -3358,13 +3574,13 @@
                   if (clear_log) {
                     engineoutput = "";
                   }
-                  stockfish.postMessage(`go ${args}`);
+                  startBrowserSearch(args);
                 }
               } else if (!white_engine_ponder_and_human_black) {
                 if (clear_log) {
                   engineoutput = "";
                 }
-                stockfish.postMessage(`go ${args}`);
+                startBrowserSearch(args);
               }
               if (fge.first_engine) {
                 if (fge.first_engine.IsUsing) {
@@ -3401,7 +3617,7 @@
             if (clear_log) {
               engineoutput = "";
             }
-            stockfish.postMessage(`go ${args}`);
+            startBrowserSearch(args);
           }
         };
 
@@ -3548,6 +3764,7 @@
           if (!during_play) {
             return;
           }
+          syncDerivedPositionState();
           move_finish_timer_updating = true;
           const stm = document.getElementById("label-stm").innerText;
           console.log(`${$("#gamestatus").innerText}`);
@@ -3684,6 +3901,7 @@
         }
 
         function updateTimer() {
+          syncDerivedPositionState();
           const gamestatus = document.getElementById("gamestatus");
           if (gamestatus.innerText == "END") {
             deleteTimer();
@@ -3886,7 +4104,8 @@
         };
 
         const goWithTimeControl = () => {
-          if ($("#gamestatus").innerText != "END") {
+          syncDerivedPositionState();
+          if (during_play || $("#gamestatus").innerText == "END") {
             return;
           }
           //We need to prevent user from doing unnecessary actions during countdown, so we'll hide these divs
@@ -3922,6 +4141,11 @@
         };
 
         const stop = (interrupt_pondering) => {
+          if (browserSearchActive) {
+            browserSearchActive = false;
+            browserSearchStopping = true;
+            play_move = false;
+          }
           stockfish.postMessage(`stop`);
           if (fge.first_engine) {
             fge.first_engine.StopThinking(
@@ -3938,6 +4162,11 @@
           if (fge.analysis_engine) {
             fge.analysis_engine.StopThinking(true, false);
           }
+        };
+
+        const startBrowserSearch = (args) => {
+          browserSearchActive = true;
+          stockfish.postMessage(`go ${args}`);
         };
 
         const force_stop = () => {
@@ -4150,10 +4379,14 @@
         };
 
         const updateVariantDropdown = () => {
+          if (allvariants.length == 0) {
+            syncVariantsFromFfish();
+          }
           const varianttypedropdown = $("#dropdown-varianttype");
-          const variantdropdown = $("#dropdown-variant");
-          const selectedtype =
-            varianttypedropdown[varianttypedropdown.selectedIndex].value;
+          selectedVariantType = varianttypedropdown
+            ? varianttypedropdown.value
+            : selectedVariantType;
+          const selectedtype = selectedVariantType;
           if (selectedtype == "") {
             variants = [""].concat(allvariants);
           } else if (selectedtype == "<|NC|>") {
@@ -4173,34 +4406,21 @@
             });
             variants = tmpvariants;
           }
-          while (variantdropdown.children.length > 0) {
-            variantdropdown.removeChild(variantdropdown[0]);
+          if (!variants.includes(selectedVariant)) {
+            selectedVariant = "";
           }
-          variants.forEach((val) => {
-            let option = document.createElement("option");
-            let name = "(default)";
-            let title = getVariantDescription(val, true);
-            if (val != "") {
-              name = getVariantName(val, true, true);
-            }
-            option.value = val;
-            option.text = name;
-            if (title != "") {
-              option.title = title;
-            }
-            variantdropdown.appendChild(option);
-          });
-          let chess_index_in_variants = variants.indexOf("chess");
-          variantdropdown.selectedIndex =
-            chess_index_in_variants < 0 ? 0 : chess_index_in_variants;
-          //updateVariantDropdownTitles();
+          m.redraw();
         };
 
         const updateVariantTypeDropdown = () => {
-          const varianttypedropdown = $("#dropdown-varianttype");
-          while (varianttypedropdown.children.length > 2) {
-            varianttypedropdown.removeChild(varianttypedropdown[2]);
+          if (allvariants.length == 0) {
+            syncVariantsFromFfish();
           }
+          const varianttypedropdown = $("#dropdown-varianttype");
+          const previousSelectedType = varianttypedropdown
+            ? varianttypedropdown.value
+            : selectedVariantType;
+          varianttypes = [];
           let varianttypevariantcount = [[], []];
           variantsettings[1].forEach((val) => {
             if (varianttypevariantcount[0].includes(val)) {
@@ -4209,7 +4429,6 @@
             varianttypevariantcount[0].push(val);
             varianttypevariantcount[1].push(0);
           });
-          console.log(allvariants);
           variantsettings[0].forEach((val, ind) => {
             if (allvariants.includes(val)) {
               let index = varianttypevariantcount[0].indexOf(
@@ -4220,7 +4439,6 @@
               }
             }
           });
-          console.log(varianttypevariantcount);
           varianttypevariantcount[0].forEach((val, ind) => {
             if (varianttypevariantcount[1][ind] > 0) {
               if (!varianttypes.includes(val)) {
@@ -4229,21 +4447,68 @@
             }
           });
           varianttypes.sort();
-          varianttypes.forEach((val) => {
-            let option = document.createElement("option");
-            option.text = val;
-            option.value = val;
-            varianttypedropdown.appendChild(option);
-          });
-          varianttypedropdown.selectedIndex = 0;
-          changing_variant_type = true;
-          $("#dropdown-variant").dispatchEvent(new Event("change"));
+          selectedVariantType = ["", "<|NC|>"]
+            .concat(varianttypes)
+            .includes(previousSelectedType)
+            ? previousSelectedType
+            : "";
+          if (varianttypedropdown) {
+            varianttypedropdown.value = selectedVariantType;
+          }
+          changing_variant_type = false;
+          updateVariantDropdown();
+          m.redraw();
           // Both the engine and the variant subsystem are up by now, so a
           // variant or position asked for in the URL can be applied.
           if (stockfish_state == "READY" && allvariants.length > 0) {
             applyUrlState();
           }
         };
+
+        function syncVariantsFromFfish() {
+          if (
+            !window.ffishlib ||
+            typeof window.ffishlib.variants != "function" ||
+            typeof allvariants == "undefined"
+          ) {
+            seedVariantsFromVariantSettings();
+            return;
+          }
+          let detected = [];
+          try {
+            detected = window.ffishlib
+              .variants()
+              .split(" ")
+              .map((val) => val.trim())
+              .filter((val) => val.length > 0)
+              .sort();
+          } catch (err) {
+            console.warn("Failed to read variants from ffish:", err);
+          }
+          if (detected.length == 0) {
+            seedVariantsFromVariantSettings();
+            return;
+          }
+          allvariants = Array.from(new Set(detected));
+          console.log("Seeded variants from ffish:", allvariants);
+          if (variantsystemready) {
+            updateVariantTypeDropdown();
+          }
+        }
+
+        function seedVariantsFromVariantSettings() {
+          if (variantsettings[0].length == 0) {
+            return;
+          }
+          allvariants = Array.from(new Set(variantsettings[0])).sort();
+          varianttypes = Array.from(new Set(variantsettings[1])).sort();
+          variants = [""].concat(allvariants);
+          console.log(
+            "Seeded variants from variantsettings fallback:",
+            allvariants,
+          );
+          m.redraw();
+        }
 
         const updateUIThemeDropdown = (ui_id) => {
           const uithemedropdown = document.getElementById("dropdown-uitheme");
@@ -4311,6 +4576,7 @@
           }, 2600);
           document.body.appendChild(div);
         };
+        window.displayGameResult = displayGameResult;
 
         const onMouseMoveBoardSetupIdentifier = (event) => {
           let identifier = document.getElementById("boardsetuppieceidentifier");
@@ -4382,6 +4648,13 @@
                 window.stockfish = _stockfish;
                 stockfish_state = "READY";
                 stockfish.addMessageListener((line) => {
+                  if (typeof line !== "string") {
+                    console.warn(
+                      "Ignoring non-string browser-engine message:",
+                      line,
+                    );
+                    return;
+                  }
                   if (
                     ini_engine_quiet &&
                     !/^(info |bestmove|option |id |uciok|readyok)/.test(line)
@@ -4411,17 +4684,57 @@
                     }
                   } else if (line.startsWith(" ")) {
                   } else {
-                    if (
-                      !review_mode &&
-                      line.startsWith("bestmove") &&
-                      play_move
-                    ) {
-                      play_move = false;
-                      if (analysis_mode) {
-                        return;
+                    if (line.startsWith("bestmove")) {
+                      if (browserSearchStopping) {
+                        browserSearchStopping = false;
+                        const queuedGo = queuedBrowserGo;
+                        queuedBrowserGo = null;
+                        if (queuedGo) {
+                          window.setTimeout(
+                            () => go(queuedGo[0], queuedGo[1]),
+                            0,
+                          );
+                        }
+                      } else {
+                        // Every non-stale bestmove terminates the browser
+                        // search, including analysis searches that are not
+                        // going to be played automatically.
+                        browserSearchActive = false;
+                        if (!review_mode && play_move) {
+                          if (analysis_mode) {
+                            play_move = false;
+                            return;
+                          }
+                          const engineMove = line.trim().split(/\s+/)[1] || "";
+                          // A terminal search can report no move. Do not send
+                          // that marker through the square/move parser.
+                          const noMove =
+                            !engineMove ||
+                            /^(?:\(none\)|none|resign|nomove|no-move)$/i.test(
+                              engineMove,
+                            );
+                          // A bestmove terminates this automatic-move request
+                          // even when it cannot be applied. Keeping the latch
+                          // armed would let a later, unrelated response play.
+                          play_move = false;
+                          if (noMove) {
+                            if (
+                              typeof window.finalizeEngineTerminalState ===
+                              "function"
+                            ) {
+                              window.finalizeEngineTerminalState();
+                            }
+                          } else if (
+                            typeof window.applyCurrentBoardMove != "function" ||
+                            !window.applyCurrentBoardMove(engineMove)
+                          ) {
+                            console.warn(
+                              "Discarded stale or illegal engine move:",
+                              engineMove,
+                            );
+                          }
+                        }
                       }
-                      $("#move").value += " " + line.split(" ")[1];
-                      $("#set").click();
                     }
                     engineoutput += line + "\n";
                     if (fge.analysis_engine) {
@@ -4480,18 +4793,190 @@
 
         const onSelectVariantsFile = async (e) => {
           const selected = e.currentTarget.files[0];
-          //console.log(`${selected}`);
           if (selected) {
-            const FS = stockfish.FS;
-            const buffer = await selected.arrayBuffer();
-            const array = new Uint8Array(buffer);
-            const filename = "/" + selected.name;
-            FS.writeFile(filename, array);
-            stockfish.postMessage(`check ${filename}`);
-            stockfish.postMessage(`load ${filename}`);
-            getVariants();
+            if (typeof window.loadVariantsIniIntoFfish == "function") {
+              try {
+                await window.loadVariantsIniIntoFfish(selected);
+                await maybeApplyVariantPathToExternalEngines(selected);
+              } catch (err) {
+                console.error("Variants.ini load failed:", err);
+              }
+            } else {
+              console.warn(
+                "variants.ini loader is not ready yet; browser helper was not updated.",
+              );
+            }
           }
         };
+
+        const VARIANT_PATH_STORAGE_KEY = "fairyground-last-variantpath";
+
+        const getVariantPathInput = () =>
+          document.getElementById("variantpath-inline");
+
+        const getVariantPathStatus = () =>
+          document.getElementById("variantpath-status");
+
+        const setVariantPathStatus = (message) => {
+          const status = getVariantPathStatus();
+          if (status) {
+            status.innerText = message;
+          }
+        };
+
+        const seedVariantPathInput = () => {
+          const input = getVariantPathInput();
+          if (!input || input.value.trim() != "") {
+            return;
+          }
+          input.value =
+            window.localStorage.getItem(VARIANT_PATH_STORAGE_KEY) || "";
+        };
+
+        const getLoadedVariantPathEngines = () => {
+          return [
+            fge.first_engine,
+            fge.second_engine,
+            fge.analysis_engine,
+          ].filter(
+            (engine) =>
+              engine &&
+              engine.IsLoaded &&
+              Array.isArray(engine.Options) &&
+              engine.Options.some((option) =>
+                /^VariantPath$/i.test(option.name),
+              ),
+          );
+        };
+
+        const getEngineVariantPath = (engine) => {
+          if (!engine || !Array.isArray(engine.Options)) {
+            return "";
+          }
+          const option = engine.Options.find((entry) =>
+            /^VariantPath$/i.test(entry.name),
+          );
+          if (!option || option.current == "<empty>") {
+            return "";
+          }
+          return option.current || "";
+        };
+
+        const setEngineVariantPath = (engine, variantPath) => {
+          if (!engine || !Array.isArray(engine.Options)) {
+            return false;
+          }
+          let changed = false;
+          engine.Options = engine.Options.map((option) => {
+            if (!/^VariantPath$/i.test(option.name)) {
+              return option;
+            }
+            if (option.current === variantPath) {
+              return option;
+            }
+            changed = true;
+            return { ...option, current: variantPath };
+          });
+          if (!changed) {
+            return false;
+          }
+          engine.SetOptions(engine.Options);
+          engine.SaveOptionsToEngineList(engine_list);
+          return true;
+        };
+
+        const applyVariantPathToLoadedExternalEngines = (variantPath) => {
+          const normalizedPath =
+            typeof variantPath == "string" ? variantPath.trim() : "";
+          if (normalizedPath == "") {
+            setVariantPathStatus("Enter a server-side VariantPath to apply.");
+            return 0;
+          }
+          const loadedEngines = getLoadedVariantPathEngines();
+          if (loadedEngines.length === 0) {
+            setVariantPathStatus(
+              "No loaded external engines with a VariantPath option are available.",
+            );
+            return 0;
+          }
+          let changedCount = 0;
+          loadedEngines.forEach((engine) => {
+            if (setEngineVariantPath(engine, normalizedPath)) {
+              changedCount++;
+            }
+          });
+          window.localStorage.setItem(VARIANT_PATH_STORAGE_KEY, normalizedPath);
+          try {
+            fge.SaveEngineList(engine_list, fge.ws);
+          } catch (err) {
+            console.warn(
+              "Failed to persist updated VariantPath to engine list:",
+              err,
+            );
+          }
+          if (changedCount === 0) {
+            setVariantPathStatus(
+              `Loaded external engines already use ${normalizedPath}.`,
+            );
+            return 0;
+          }
+          setVariantPathStatus(
+            `Applied VariantPath to ${changedCount} loaded external engine(s).`,
+          );
+          console.log(
+            `Applied VariantPath to ${changedCount} loaded external engine(s): ${normalizedPath}`,
+          );
+          return changedCount;
+        };
+
+        const maybeApplyVariantPathToExternalEngines = async (selected) => {
+          const loadedEngines = getLoadedVariantPathEngines();
+          if (!selected || loadedEngines.length === 0) {
+            return;
+          }
+          const existingPaths = loadedEngines
+            .map((engine) => getEngineVariantPath(engine))
+            .filter((value) => value !== "");
+          if (existingPaths.length === loadedEngines.length) {
+            console.log(
+              "Loaded variants.ini into browser helper; external engines already have VariantPath configured.",
+            );
+            setVariantPathStatus(
+              "External engines already have VariantPath configured.",
+            );
+            return;
+          }
+          seedVariantPathInput();
+          setVariantPathStatus(
+            `Loaded ${selected.name} into the browser helper. Enter the server-side path below and click Apply VariantPath for external engines.`,
+          );
+        };
+
+        document.addEventListener("variantsini:loaded", (event) => {
+          const detail = event.detail || {};
+          if (!Array.isArray(detail.variants)) {
+            return;
+          }
+          allvariants = Array.from(
+            new Set(allvariants.concat(detail.variants)),
+          ).sort();
+          seedVariantPathInput();
+          console.log(
+            "Browser helper variants updated from variants.ini. External engines still need VariantPath set in Engine Management to use custom variants.",
+          );
+          if (variantsystemready) {
+            updateVariantTypeDropdown();
+          }
+        });
+
+        document.addEventListener("ffish:ready", (event) => {
+          const detail = event.detail || {};
+          if (Array.isArray(detail.variants) && detail.variants.length > 0) {
+            allvariants = Array.from(new Set(detail.variants)).sort();
+          } else {
+            syncVariantsFromFfish();
+          }
+        });
 
         function isLetter(str) {
           return str.length === 1 && str.match(/[a-z]/i);
@@ -4666,6 +5151,34 @@
 
         const oninit = () => {
           stockfish_state = "LOADING";
+          fetch("./lib/browser-stack.json", { cache: "no-store" })
+            .then((response) => (response.ok ? response.json() : null))
+            .then((data) => {
+              browser_stack = data;
+              m.redraw();
+            })
+            .catch(() => {});
+        };
+
+        const formatBrowserStackRepo = (label, repo) => {
+          if (!repo) {
+            return `${label}: unknown`;
+          }
+          const source = repo.branch || repo.path || "local";
+          const revision = repo.commit ? `@${repo.commit}` : "";
+          const dirty = repo.dirty ? "+" : "";
+          return `${label}: ${source}${revision}${dirty}`;
+        };
+
+        const formatBrowserStack = () => {
+          if (!browser_stack) {
+            return "Browser stack: packaged";
+          }
+          return [
+            "Browser stack:",
+            formatBrowserStackRepo("engine", browser_stack.engine?.repo),
+            formatBrowserStackRepo("ffish", browser_stack.ffish?.repo),
+          ].join(" ");
         };
 
         // ---------------------------------------------------------------
@@ -5484,6 +5997,12 @@
 
         const applyUrlState = () => {
           if (url_state_applied) {
+            return;
+          }
+          // A variants.ini upload blocks the browser helper; applying URL
+          // state mid-load would trip the load guard in the change handler.
+          // The next variant-subsystem update retries this.
+          if (window.ffishVariantsLoading) {
             return;
           }
           url_state_applied = true;
@@ -6510,16 +7029,20 @@
                       disabled: !is_ready || review_mode || board_setup_mode,
                       title:
                         "The available types or categories of variants are shown in this list. Select one to see available variants in next dropdown.",
+                      value: selectedVariantType,
                       onchange: (e) => {
-                        changing_variant_type = true;
-                        $("#dropdown-variant").dispatchEvent(
-                          new Event("change"),
-                        );
+                        selectedVariantType = e.currentTarget.value;
+                        changing_variant_type = false;
+                        updateVariantDropdown();
                       },
                     },
                     [
                       m("option", { value: "" }, "(all)"),
                       m("option", { value: "<|NC|>" }, "(not classified)"),
+                      ...(varianttypes.length > 0
+                        ? varianttypes
+                        : Array.from(new Set(variantsettings[1])).sort()
+                      ).map((val) => m("option", { value: val }, val)),
                     ],
                   ),
                   m(
@@ -6528,7 +7051,9 @@
                       disabled: !is_ready || review_mode || board_setup_mode,
                       title:
                         "The available variants of the selected type are shown in this list. Select one to start a game of that variant.",
+                      value: selectedVariant,
                       onchange: (e) => {
+                        selectedVariant = e.currentTarget.value;
                         if (changing_variant_type) {
                           updateVariantDropdown();
                           changing_variant_type = false;
@@ -6536,7 +7061,25 @@
                         setVariant();
                       },
                     },
-                    [m("option", { value: "" }, "(default)")],
+                    [
+                      ...(variants.length > 0
+                        ? variants
+                        : [""].concat(
+                            Array.from(new Set(variantsettings[0])).sort(),
+                          )
+                      ).map((ex) =>
+                        m(
+                          "option",
+                          {
+                            value: ex,
+                            title: getVariantDescription(ex, true) || undefined,
+                          },
+                          ex == ""
+                            ? "(default)"
+                            : getVariantName(ex, true, true),
+                        ),
+                      ),
+                    ],
                   ),
                 ]),
                 m("div.varsel", [
@@ -7142,6 +7685,7 @@
               ]),
               m("p#positioninfo", ""),
               m("p#checkcounts"),
+              m("p#pointscounts"),
               m("p#label-pgn", {
                 oncontextmenu: (e) => {
                   e.preventDefault();
@@ -7591,6 +8135,9 @@
                     onchange: onSelectNnueFile,
                   }),
                 ]),
+                m("div.filerow", { hidden: during_play }, [
+                  m("div", formatBrowserStack()),
+                ]),
                 ,
                 m("div.hiddeninputs", [
                   m("input[type=number]#depth", {
@@ -7740,7 +8287,7 @@
                       m(
                         "p#whiteunsupportedvariant",
                         { hidden: true },
-                        "1st engine does not support this variant. In browser Fairy-Stockfish will be used instead.",
+                        "1st engine does not support this variant. In browser Fairy-Stockfish will be used instead. For custom variants, set VariantPath in Engine Management for this engine.",
                       ),
                     ]),
                     m("div#blackenginesettings", [
@@ -7778,14 +8325,14 @@
                       m(
                         "p#blackunsupportedvariant",
                         { hidden: true },
-                        "2nd engine does not support this variant. In browser Fairy-Stockfish will be used instead.",
+                        "2nd engine does not support this variant. In browser Fairy-Stockfish will be used instead. For custom variants, set VariantPath in Engine Management for this engine.",
                       ),
                     ]),
                     m("div#analysisenginesettings", [
                       m(
                         "p#analysisunsupportedvariant",
                         { hidden: true },
-                        "Analysis engine does not support this variant. In browser Fairy-Stockfish will be used instead.",
+                        "Analysis engine does not support this variant. In browser Fairy-Stockfish will be used instead. For custom variants, set VariantPath in Engine Management for this engine.",
                       ),
                     ]),
                   ],
@@ -7796,18 +8343,30 @@
                 m("input[type=checkbox]#playwhite", {
                   hidden: true,
                   checked: play_white,
+                  onclick: () => {
+                    play_white = !play_white;
+                  },
                 }),
                 m("input[type=checkbox]#playblack", {
                   hidden: true,
                   checked: play_black,
+                  onclick: () => {
+                    play_black = !play_black;
+                  },
                 }),
                 m("input[type=checkbox]#randommoverwhite", {
                   hidden: true,
                   checked: random_mover_white,
+                  onclick: () => {
+                    random_mover_white = !random_mover_white;
+                  },
                 }),
                 m("input[type=checkbox]#randommoverblack", {
                   hidden: true,
                   checked: random_mover_black,
+                  onclick: () => {
+                    random_mover_black = !random_mover_black;
+                  },
                 }),
                 m(
                   "button#go.sm",
@@ -11087,6 +11646,44 @@
                       disabled: !is_ready || review_mode || board_setup_mode,
                       onchange: onSelectVariantsFile,
                     }),
+                  ]),
+                  m("div", { hidden: during_play }, [
+                    m("input#variantpath-inline", {
+                      type: "text",
+                      placeholder: "Server-side VariantPath",
+                      disabled: !is_ready || review_mode || board_setup_mode,
+                      style: "margin-left: 0.5rem; min-width: 20rem;",
+                      oncreate: seedVariantPathInput,
+                    }),
+                    m(
+                      "button",
+                      {
+                        type: "button",
+                        disabled: !is_ready || review_mode || board_setup_mode,
+                        onclick: () => {
+                          const input = getVariantPathInput();
+                          applyVariantPathToLoadedExternalEngines(
+                            input ? input.value : "",
+                          );
+                        },
+                        style: "margin-left: 0.35rem;",
+                      },
+                      "Apply VariantPath",
+                    ),
+                    m("span.filename", [
+                      " ",
+                      helpButton(
+                        "The browser helper uses the uploaded variants.ini directly. External engines on the engine server cannot read that upload: set the server-side path of the same file here so they can use the custom variants too.",
+                      ),
+                    ]),
+                    m(
+                      "div#variantpath-status",
+                      {
+                        style:
+                          "margin-top: 0.25rem; font-size: 0.9em; color: var(--dim-text, #666);",
+                      },
+                      "",
+                    ),
                   ]),
                   m("div", { hidden: during_play }, [
                     m("span.filename", [

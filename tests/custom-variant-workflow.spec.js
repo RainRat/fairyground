@@ -23,6 +23,7 @@ function skipIfMissing(filePath, label) {
 
 async function uploadVariantsIni(page) {
   skipIfMissing(FSF_X_VARIANTS, "Fairy-Stockfish-X variants.ini");
+  await openSettings(page);
   await page.setInputFiles("#variants-ini", path.resolve(FSF_X_VARIANTS));
 }
 
@@ -42,43 +43,148 @@ async function waitForVariantOption(page, value) {
   );
 }
 
-async function selectVariantBySearchingTypes(page, targetValue) {
-  const variantTypeValues = await page.$$eval(
-    "#dropdown-varianttype option",
-    (options) => options.map((option) => option.value),
-  );
+async function openSettings(page) {
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.waitForFunction(() => {
+    const drawer = document.querySelector("div.settings-ui");
+    return !!drawer && !drawer.hidden;
+  });
+}
 
-  for (const typeValue of variantTypeValues) {
-    await page.selectOption("#dropdown-varianttype", typeValue);
-    const found = await page
-      .waitForFunction(
-        (value) => {
-          const dropdown = document.querySelector("#dropdown-variant");
-          return (
-            dropdown &&
-            Array.from(dropdown.options).some(
-              (option) => option.value === value,
-            )
-          );
-        },
-        targetValue,
-        { timeout: 1000 },
-      )
-      .then(
-        () => true,
-        () => false,
-      );
-    if (found) {
-      return true;
-    }
+async function openEngineTab(page) {
+  await closeOverlays(page);
+  await page.getByRole("button", { name: "Engine", exact: true }).click();
+  await page.waitForFunction(() => {
+    const tab = document.getElementById("tab-engine");
+    return !!tab && !tab.hidden;
+  });
+}
+
+async function enterSetup(page) {
+  await closeOverlays(page);
+  const inSetup = await page.evaluate(() => {
+    const tab = document.getElementById("tab-setup");
+    return !!tab && !tab.hidden;
+  });
+  if (!inSetup) {
+    await page.getByRole("button", { name: "Setup", exact: true }).click();
+    await page.waitForFunction(() => {
+      const tab = document.getElementById("tab-setup");
+      return !!tab && !tab.hidden;
+    });
   }
+}
 
-  return false;
+async function leaveSetup(page) {
+  const inSetup = await page.evaluate(() => {
+    const tab = document.getElementById("tab-setup");
+    return !!tab && !tab.hidden;
+  });
+  if (inSetup) {
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await page.waitForFunction(() => {
+      const tab = document.getElementById("tab-setup");
+      return !tab || tab.hidden;
+    });
+  }
+}
+
+async function closeOverlays(page) {
+  // Dismiss the settings drawer and any open picker dialogs by clicking
+  // their backdrops directly, so Playwright actionability cannot be blocked
+  // by an overlay that is itself being closed.
+  await page.evaluate(() => {
+    for (let i = 0; i < 6; i++) {
+      const drawer = document.querySelector("div.settings-ui:not([hidden])");
+      if (drawer) {
+        drawer.querySelector(".drawerbackdrop")?.click();
+        continue;
+      }
+      const backdrop = document.querySelector("div.backdrop:not([hidden])");
+      if (backdrop) {
+        backdrop.click();
+        continue;
+      }
+      break;
+    }
+  });
+  await page.waitForTimeout(150);
+}
+
+async function chooseVariant(page, id) {
+  await closeOverlays(page);
+  await page.locator("button.pickbtn.variantpick").click();
+  await page.locator("#variantsearch").fill(id);
+  const row = page.locator("button.pickrow", {
+    has: page.locator('span.id.mono:text-is("' + id + '")'),
+  });
+  await row.first().click();
+}
+
+async function startGameWithEngineBlack(page, movetime) {
+  // The redesigned UI arms engines only through the New game dialog.
+  await closeOverlays(page);
+  await page.getByRole("button", { name: "New game" }).click();
+  await page.waitForFunction(() =>
+    Array.from(
+      document.querySelectorAll("div.backdrop:not([hidden]) div.dialog.card"),
+    ).some(
+      (card) => card.querySelector("h2")?.textContent == "New game",
+    ),
+  );
+  await page.evaluate((movetime) => {
+    const dialog = Array.from(
+      document.querySelectorAll("div.backdrop:not([hidden]) div.dialog.card"),
+    ).find((card) => card.querySelector("h2")?.textContent == "New game");
+    const setups = Array.from(dialog.querySelectorAll(".sidesetup"));
+    const black = setups[setups.length - 1];
+    const selects = black.querySelectorAll("select");
+    const player = selects[0];
+    player.value = "ext";
+    player.dispatchEvent(new Event("change"));
+    const mode = selects[1];
+    mode.value = "movetime";
+    mode.dispatchEvent(new Event("change"));
+    if (movetime) {
+      const fields = Array.from(black.querySelectorAll("div.field"));
+      const movetimeField = fields.find((f) =>
+        f.textContent.includes("Move Time (ms)"),
+      );
+      const input = movetimeField?.querySelector("input[type=number]");
+      if (input) {
+        input.value = String(movetime);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    }
+  }, movetime);
+  await page.getByRole("button", { name: "Start game" }).click();
+  await page.waitForTimeout(300);
+}
+
+async function selectVariantBySearchingTypes(page, targetValue) {
+  // The redesigned UI exposes variants through the searchable picker; the
+  // legacy type dropdowns are hidden but stay in sync with allvariants.
+  await waitForVariantOption(page, targetValue);
+  await closeOverlays(page);
+  await page.locator("button.pickbtn.variantpick").click();
+  await page.locator("#variantsearch").fill(targetValue);
+  const found = await page
+    .locator("button.pickrow", {
+      has: page.locator('span.id.mono:text-is("' + targetValue + '")'),
+    })
+    .first()
+    .isVisible();
+  if (!found) {
+    await page.keyboard.press("Escape");
+    return false;
+  }
+  return true;
 }
 
 async function connectExternalEngineBackend(page) {
   page.once("dialog", (dialog) => dialog.accept(String(BASE_PORT + 1)));
-  await page.getByRole("button", { name: "CONNECT" }).click();
+  await openEngineTab(page);
+  await page.getByRole("button", { name: "Connect" }).click();
   await page.waitForFunction(
     () =>
       window.fairyground &&
@@ -134,7 +240,7 @@ async function loadBlackExternalEngine(page) {
 }
 
 test("built-in variants appear on startup", async ({ page }) => {
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await waitForVariantOption(page, "chess");
   await expect(page.locator("#dropdown-variant")).toContainText("Chess");
 });
@@ -142,14 +248,15 @@ test("built-in variants appear on startup", async ({ page }) => {
 test("Spell Chess renders full and compact potion cooldowns", async ({
   page,
 }) => {
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await waitForVariantOption(page, "spell-chess");
-  await page.selectOption("#dropdown-variant", "spell-chess");
+  await chooseVariant(page, "spell-chess");
   await page.waitForTimeout(300);
 
   const startFen =
     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[JJFFFFFjjfffff] w KQkq - 0 1";
   const cooldowns = async (extension) => {
+    await enterSetup(page);
     await page.fill("#fen", `${startFen} ${extension}`);
     await page.fill("#move", "");
     await page.locator("#setpos").click();
@@ -181,33 +288,53 @@ test("Spell Chess renders full and compact potion cooldowns", async ({
 test("Spell Chess highlights the piece action of a compound potion move", async ({
   page,
 }) => {
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await waitForVariantOption(page, "spell-chess");
-  await page.selectOption("#dropdown-variant", "spell-chess");
+  await chooseVariant(page, "spell-chess");
   await page.waitForTimeout(300);
 
+  await enterSetup(page);
   await page.fill("#fen", "K7/6b1/8/4P3/8/8/4R3/7k[JJFFFFFjjfffff] w - - 0 1");
   await page.fill("#move", "j@e5,e2e4");
   await page.locator("#setpos").click();
 
+  // The redesigned layout scales the board, so assert the two highlighted
+  // squares relative to the rendered square size instead of fixed pixels.
+  const squareSize = await page.evaluate(() => {
+    const piece = document.querySelector("#chessground-board piece");
+    return piece ? piece.getBoundingClientRect().width : 0;
+  });
+  const expectedX = Math.round(4 * squareSize);
   await expect
     .poll(() =>
       page.$$eval("square.last-move", (squares) =>
-        squares.map((square) => square.getAttribute("style")).sort(),
+        squares
+          .map((square) => square.getAttribute("style"))
+          .map((style) => {
+            const match = style?.match(/translate\(([\d.]+)px, ([\d.]+)px\)/);
+            return match
+              ? {
+                  x: Math.round(Number(match[1])),
+                  y: Math.round(Number(match[2])),
+                }
+              : null;
+          })
+          .filter((entry) => entry != null)
+          .sort((a, b) => a.y - b.y),
       ),
     )
     .toEqual([
-      "transform: translate(320px, 320px);",
-      "transform: translate(320px, 480px);",
+      { x: expectedX, y: Math.round(4 * squareSize) },
+      { x: expectedX, y: Math.round(6 * squareSize) },
     ]);
 });
 
 test("Spell Chess potion UI uses only the active main-board pocket", async ({
   page,
 }) => {
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await waitForVariantOption(page, "spell-chess");
-  await page.selectOption("#dropdown-variant", "spell-chess");
+  await chooseVariant(page, "spell-chess");
   await page.waitForTimeout(300);
 
   const pointerDown = (selector) =>
@@ -244,10 +371,11 @@ test("Spell Chess potion UI uses only the active main-board pocket", async ({
 test("Spell Chess keeps a pending cast after an illegal external move", async ({
   page,
 }) => {
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await waitForVariantOption(page, "spell-chess");
-  await page.selectOption("#dropdown-variant", "spell-chess");
+  await chooseVariant(page, "spell-chess");
   await page.waitForTimeout(300);
+  await enterSetup(page);
   await page.fill("#fen", "K7/6b1/8/4P3/8/8/4R3/7k[JJFFFFFjjfffff] w - - 0 1");
   await page.fill("#move", "");
   await page.locator("#setpos").click();
@@ -288,10 +416,11 @@ test("Spell Chess keeps a pending cast after an illegal external move", async ({
 test("Spell Chess cancels the old cast when a replacement drag misses the board", async ({
   page,
 }) => {
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await waitForVariantOption(page, "spell-chess");
-  await page.selectOption("#dropdown-variant", "spell-chess");
+  await chooseVariant(page, "spell-chess");
   await page.waitForTimeout(300);
+  await enterSetup(page);
   await page.fill("#fen", "K7/6b1/8/4P3/8/8/4R3/7k[JJFFFFFjjfffff] w - - 0 1");
   await page.fill("#move", "");
   await page.locator("#setpos").click();
@@ -340,7 +469,7 @@ test("Spell Chess cancels the old cast when a replacement drag misses the board"
 test("Spell Chess derived variants retain potion UI capability", async ({
   page,
 }) => {
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await waitForVariantOption(page, "spell-chess");
   await page.setInputFiles("#variants-ini", {
     name: "spell-ui-test.ini",
@@ -351,7 +480,7 @@ test("Spell Chess derived variants retain potion UI capability", async ({
     window.ffishlib.variants().split(" ").includes("spell-ui-test"),
   );
   expect(await selectVariantBySearchingTypes(page, "spell-ui-test")).toBe(true);
-  await page.selectOption("#dropdown-variant", "spell-ui-test");
+  await chooseVariant(page, "spell-ui-test");
   await expect(page.locator("#chessground-container-div")).toHaveClass(
     /spell-chess/,
   );
@@ -379,11 +508,12 @@ test("Spell Chess derived variants retain potion UI capability", async ({
 test("Spell Chess redraws potion zones after a board flip", async ({
   page,
 }) => {
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await waitForVariantOption(page, "spell-chess");
-  await page.selectOption("#dropdown-variant", "spell-chess");
+  await chooseVariant(page, "spell-chess");
   await page.waitForTimeout(300);
 
+  await enterSetup(page);
   await page.fill(
     "#fen",
     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[JJFFFFFjjfffff] w KQkq - 0 1 wf:b3",
@@ -402,7 +532,7 @@ test("Spell Chess redraws potion zones after a board flip", async ({
 });
 
 test("uploading variants.ini exposes 1d-chess", async ({ page }) => {
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await waitForVariantOption(page, "chess");
 
   await uploadVariantsIni(page);
@@ -422,7 +552,7 @@ test("uploading variants.ini exposes 1d-chess", async ({ page }) => {
 test("UCI move validator rejects malformed suffix garbage", async ({
   page,
 }) => {
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await waitForVariantOption(page, "chess");
 
   const results = await page.evaluate(() => {
@@ -448,7 +578,7 @@ test("UCI move validator rejects malformed suffix garbage", async ({
 });
 
 test("forced pass moves resync the engine", async ({ page }) => {
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await uploadVariantsIni(page);
   await page.waitForFunction(
     () =>
@@ -459,7 +589,7 @@ test("forced pass moves resync the engine", async ({ page }) => {
   );
   const found = await selectVariantBySearchingTypes(page, "ataxx");
   expect(found).toBeTruthy();
-  await page.selectOption("#dropdown-variant", "ataxx");
+  await chooseVariant(page, "ataxx");
 
   await page.waitForFunction(
     () =>
@@ -477,6 +607,7 @@ test("forced pass moves resync the engine", async ({ page }) => {
     };
   });
 
+  await enterSetup(page);
   await page.fill("#fen", "7/7/7/7/7/7/6p w - - 0 1");
   await page.fill("#move", "");
   await page.locator("#setpos").click();
@@ -504,7 +635,7 @@ test("forced pass moves resync the engine", async ({ page }) => {
 test("selecting argess resets to its black-to-move start position", async ({
   page,
 }) => {
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await uploadVariantsIni(page);
   await page.waitForFunction(
     () =>
@@ -516,7 +647,7 @@ test("selecting argess resets to its black-to-move start position", async ({
 
   const found = await selectVariantBySearchingTypes(page, "argess");
   expect(found).toBeTruthy();
-  await page.selectOption("#dropdown-variant", "argess");
+  await chooseVariant(page, "argess");
 
   await expect(page.locator("#label-stm")).toHaveText("black");
   await expect(page.locator("#currentboardfen")).toContainText(
@@ -527,7 +658,7 @@ test("selecting argess resets to its black-to-move start position", async ({
 test("selecting checkers resets to its custom start position", async ({
   page,
 }) => {
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await uploadVariantsIni(page);
   await page.waitForFunction(
     () =>
@@ -539,7 +670,7 @@ test("selecting checkers resets to its custom start position", async ({
 
   const found = await selectVariantBySearchingTypes(page, "checkers");
   expect(found).toBeTruthy();
-  await page.selectOption("#dropdown-variant", "checkers");
+  await chooseVariant(page, "checkers");
 
   await expect(page.locator("#label-stm")).toHaveText("white");
   await expect(page.locator("#currentboardfen")).toContainText(
@@ -551,7 +682,7 @@ test("selecting checkers resets to its custom start position", async ({
 test("selecting antiminishogi starts a live game instead of immediate loss", async ({
   page,
 }) => {
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await uploadVariantsIni(page);
   await page.waitForFunction(
     () =>
@@ -563,7 +694,7 @@ test("selecting antiminishogi starts a live game instead of immediate loss", asy
 
   const found = await selectVariantBySearchingTypes(page, "antiminishogi");
   expect(found).toBeTruthy();
-  await page.selectOption("#dropdown-variant", "antiminishogi");
+  await chooseVariant(page, "antiminishogi");
 
   await expect(page.locator("#label-stm")).toHaveText("white");
   await expect(page.locator("#gamestatus")).toHaveText("PLAYING_WHITE");
@@ -573,7 +704,7 @@ test("selecting antiminishogi starts a live game instead of immediate loss", asy
 test("selecting battleotk starts a live game instead of immediate terminal state", async ({
   page,
 }) => {
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await uploadVariantsIni(page);
   await page.waitForFunction(
     () =>
@@ -585,7 +716,7 @@ test("selecting battleotk starts a live game instead of immediate terminal state
 
   const found = await selectVariantBySearchingTypes(page, "battleotk");
   expect(found).toBeTruthy();
-  await page.selectOption("#dropdown-variant", "battleotk");
+  await chooseVariant(page, "battleotk");
 
   await expect(page.locator("#label-stm")).toHaveText("white");
   await expect(page.locator("#gamestatus")).toHaveText("PLAYING_WHITE");
@@ -598,7 +729,7 @@ test("selecting 6x6atom after variants.ini upload keeps the page live", async ({
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(String(error)));
 
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await uploadVariantsIni(page);
   await page.waitForFunction(
     () =>
@@ -610,7 +741,7 @@ test("selecting 6x6atom after variants.ini upload keeps the page live", async ({
 
   const found = await selectVariantBySearchingTypes(page, "6x6atom");
   expect(found).toBeTruthy();
-  await page.selectOption("#dropdown-variant", "6x6atom");
+  await chooseVariant(page, "6x6atom");
 
   await expect(page.locator("#label-stm")).toHaveText("white");
   await expect(page.locator("#gamestatus")).toHaveText("PLAYING_WHITE");
@@ -624,7 +755,7 @@ test("selecting 6x6atom after variants.ini upload keeps the page live", async ({
 test("annexation pass button handles 0000 in a no-move position", async ({
   page,
 }) => {
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await uploadVariantsIni(page);
   await page.waitForFunction(
     () =>
@@ -636,7 +767,7 @@ test("annexation pass button handles 0000 in a no-move position", async ({
 
   const found = await selectVariantBySearchingTypes(page, "annexation");
   expect(found).toBeTruthy();
-  await page.selectOption("#dropdown-variant", "annexation");
+  await chooseVariant(page, "annexation");
 
   // Current 10x10 annexation position: Black must pass, then White can drop on d3.
   const forcedPassFen =
@@ -651,12 +782,14 @@ test("annexation pass button handles 0000 in a no-move position", async ({
   }, forcedPassFen);
   expect(legalMoves).toBe("0000");
 
+  await enterSetup(page);
   await page.fill("#fen", forcedPassFen);
   await page.fill("#move", "");
   await page.locator("#setpos").click();
   await expect(page.locator("#label-stm")).toHaveText("black");
   await expect(page.locator("#currentboardfen")).toContainText(forcedPassFen);
 
+  await leaveSetup(page);
   await page.locator("#passmove").click();
 
   await expect(page.locator("#move")).toHaveValue("0000");
@@ -671,7 +804,7 @@ test("external engine can play 1d-chess after inline VariantPath apply", async (
 }) => {
   test.setTimeout(60000);
 
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await waitForVariantOption(page, "chess");
 
   await connectExternalEngineBackend(page);
@@ -699,7 +832,7 @@ test("external engine can play 1d-chess after inline VariantPath apply", async (
 
   const found = await selectVariantBySearchingTypes(page, "1d-chess");
   expect(found).toBeTruthy();
-  await page.selectOption("#dropdown-variant", "1d-chess");
+  await chooseVariant(page, "1d-chess");
 
   const variantSupported = await page.evaluate(() => {
     const fge = window.fairyground.BinaryEngineFeature;
@@ -707,8 +840,7 @@ test("external engine can play 1d-chess after inline VariantPath apply", async (
   });
   expect(variantSupported).toBeTruthy();
 
-  await page.fill("#blackmovetime", "100");
-  await page.check("#playblack");
+  await startGameWithEngineBlack(page, 100);
 
   await page.evaluate(() => {
     document.getElementById("searchmove").click();
@@ -742,7 +874,7 @@ test("external engine accepts a Pousse edge insertion", async ({ page }) => {
   test.setTimeout(60000);
   await page.setViewportSize({ width: 1280, height: 1400 });
 
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await waitForVariantOption(page, "chess");
   await connectExternalEngineBackend(page);
   await loadBlackExternalEngine(page);
@@ -769,7 +901,7 @@ test("external engine accepts a Pousse edge insertion", async ({ page }) => {
 
   const found = await selectVariantBySearchingTypes(page, "pousse");
   expect(found).toBeTruthy();
-  await page.selectOption("#dropdown-variant", "pousse");
+  await chooseVariant(page, "pousse");
   const variantSupported = await page.evaluate(() =>
     window.fairyground.BinaryEngineFeature.second_engine.SetVariant(
       "pousse",
@@ -778,8 +910,7 @@ test("external engine accepts a Pousse edge insertion", async ({ page }) => {
   );
   expect(variantSupported).toBeTruthy();
 
-  await page.fill("#blackmovetime", "100");
-  await page.check("#playblack");
+  await startGameWithEngineBlack(page, 100);
   const source = await page
     .locator("#pocket-bottom piece.a-piece")
     .boundingBox();
@@ -811,7 +942,7 @@ test("external engine accepts a Pousse edge insertion", async ({ page }) => {
 
 test("Y accepts a pocket drop on a visible hex", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1400 });
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await uploadVariantsIni(page);
   await page.waitForFunction(
     () =>
@@ -821,7 +952,7 @@ test("Y accepts a pocket drop on a visible hex", async ({ page }) => {
 
   const found = await selectVariantBySearchingTypes(page, "y");
   expect(found).toBeTruthy();
-  await page.selectOption("#dropdown-variant", "y");
+  await chooseVariant(page, "y");
   // Wait for the pocket and board layout before measuring drag coordinates.
   await page.locator("#pocket-top piece.p-piece").hover();
 
@@ -869,7 +1000,7 @@ test("Pousse completes an edge insertion from a pocket drop", async ({
     dialogs.push(dialog.message());
     await dialog.dismiss();
   });
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await uploadVariantsIni(page);
   await page.waitForFunction(
     () =>
@@ -880,7 +1011,7 @@ test("Pousse completes an edge insertion from a pocket drop", async ({
 
   const found = await selectVariantBySearchingTypes(page, "pousse");
   expect(found).toBeTruthy();
-  await page.selectOption("#dropdown-variant", "pousse");
+  await chooseVariant(page, "pousse");
 
   const geometry = await page.evaluate(() => {
     const board = document.querySelector("#chessground-container-div cg-board");
@@ -940,7 +1071,7 @@ test("Pousse completes an edge insertion from a pocket drop", async ({
 test("Pousse rejects repeated layouts and has a full reserve", async ({
   page,
 }) => {
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await uploadVariantsIni(page);
   await page.waitForFunction(
     () =>
@@ -968,7 +1099,7 @@ test("Pousse rejects repeated layouts and has a full reserve", async ({
 });
 
 test("Crossway exposes only its custom stone", async ({ page }) => {
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await uploadVariantsIni(page);
   await page.waitForFunction(
     () =>
@@ -976,7 +1107,7 @@ test("Crossway exposes only its custom stone", async ({ page }) => {
       window.ffishlib.variants().split(" ").includes("crossway"),
     { timeout: 30000 },
   );
-  await page.selectOption("#dropdown-variant", "crossway");
+  await chooseVariant(page, "crossway");
   await expect(
     page.locator("#pocket-top piece, #pocket-bottom piece"),
   ).toHaveCount(1);
@@ -1006,7 +1137,7 @@ test("Crossway exposes only its custom stone", async ({ page }) => {
 test("Y does not adjudicate an interior three-stone line as a win", async ({
   page,
 }) => {
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await uploadVariantsIni(page);
   await page.waitForFunction(
     () =>
@@ -1016,8 +1147,9 @@ test("Y does not adjudicate an interior three-stone line as a win", async ({
 
   const found = await selectVariantBySearchingTypes(page, "y");
   expect(found).toBeTruthy();
-  await page.selectOption("#dropdown-variant", "y");
+  await chooseVariant(page, "y");
 
+  await enterSetup(page);
   await page.fill("#fen", "");
   await page.fill("#move", "P@h6 P@g4 P@g6 P@h3 P@i6");
   await page.locator("#setpos").click();
@@ -1034,7 +1166,7 @@ test("Y does not adjudicate an interior three-stone line as a win", async ({
 test("minihex external Black returns the turn to White", async ({ page }) => {
   test.setTimeout(60000);
 
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await waitForVariantOption(page, "chess");
   await connectExternalEngineBackend(page);
   await loadBlackExternalEngine(page);
@@ -1057,7 +1189,7 @@ test("minihex external Black returns the turn to White", async ({ page }) => {
 
   const found = await selectVariantBySearchingTypes(page, "minihexchess");
   expect(found).toBeTruthy();
-  await page.selectOption("#dropdown-variant", "minihexchess");
+  await chooseVariant(page, "minihexchess");
   expect(
     await page.evaluate(() =>
       window.fairyground.BinaryEngineFeature.second_engine.SetVariant(
@@ -1067,8 +1199,7 @@ test("minihex external Black returns the turn to White", async ({ page }) => {
     ),
   ).toBeTruthy();
 
-  await page.fill("#blackmovetime", "200");
-  await page.check("#playblack");
+  await startGameWithEngineBlack(page, 200);
   await page.evaluate(() => document.getElementById("searchmove").click());
   await page.waitForFunction(() =>
     Array.from(document.querySelector("#availablemovelist").options).some(
@@ -1101,7 +1232,7 @@ test("minihex external Black returns the turn to White", async ({ page }) => {
 test("minihex allows the checked king to escape to c3", async ({ page }) => {
   test.setTimeout(60000);
 
-  await page.goto("/public/advanced.html");
+  await page.goto("/public/", { waitUntil: "domcontentloaded" });
   await uploadVariantsIni(page);
   await page.waitForFunction(
     () =>
@@ -1112,8 +1243,9 @@ test("minihex allows the checked king to escape to c3", async ({ page }) => {
 
   const found = await selectVariantBySearchingTypes(page, "minihexchess");
   expect(found).toBeTruthy();
-  await page.selectOption("#dropdown-variant", "minihexchess");
+  await chooseVariant(page, "minihexchess");
 
+  await enterSetup(page);
   await page.fill("#fen", "");
   await page.fill("#move", "c3d4 g6d5");
   await page.locator("#setpos").click();

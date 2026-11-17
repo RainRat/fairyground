@@ -15,6 +15,18 @@ The main libraries it uses are:
 * Only stage and commit files that were added or changed intentionally in scope of the current task.
 * At the end of a task make sure that any changes unrelated to the task and temporary debugging code are reverted.
 
+# Fork-specific notes (RainRat)
+* This fork carries Spell Chess, hex-board support, edge-insert variant play,
+  forced-pass automation, derived-position state, the resilient variants.ini
+  loader, the VariantPath control for external engines, and the local browser
+  stack sync, ported onto upstream's redesigned single-page app
+  (`src/html/index.html`, styled by `public/assets/fork-features.css`).
+  `advanced.html` is upstream's redirect stub to the main page.
+* `vercel.json` intentionally keeps this fork's deployment headers instead of
+  upstream's redirect to play.fairy-stockfish.org, which only fits upstream's
+  own hosting; the same COOP/COEP headers are also available through
+  `public/_headers` for Cloudflare Pages.
+
 # Local Fairy-Stockfish-X Browser Stack
 Fairyground has two browser-side Fairy-Stockfish pieces that can come from different local checkouts:
 
@@ -40,7 +52,7 @@ node tools/sync_custom_browser_stack.js \
   --ffish-repo /path/to/Fairy-Stockfish-X
 ```
 
-The sync tool wraps FSX's generated `ffish.js` into a Fairyground-compatible ES module and writes ignored runtime metadata to `node_modules/fairy-stockfish-nnue.wasm/browser-stack.json`, which is copied to `public/lib/browser-stack.json` by `npm run debug-build`. The advanced page displays this fingerprint as the active browser stack. It may contain local paths because it is generated build output and must not be committed.
+The sync tool wraps FSX's generated `ffish.js` into a Fairyground-compatible ES module and writes ignored runtime metadata to `node_modules/fairy-stockfish-nnue.wasm/browser-stack.json`, which is copied to `public/lib/browser-stack.json` by `npm run debug-build`. The custom data files area of the main page displays this fingerprint as the active browser stack. It may contain local paths because it is generated build output and must not be committed.
 
 For very-large-board work, make sure both sides of the browser stack were built with very-large-board support before syncing:
 
@@ -52,4 +64,4 @@ make emscripten_build ARCH=wasm verylargeboards=yes
 make -f Makefile_js build verylargeboards=yes es6=yes
 ```
 
-After rebuilding and syncing, verify the advanced page console banner reports `VLB`, not only `LB`, and smoke-test affected variants through `ffishlib` in the browser. For example, `linesofaction` and `konane` should have legal moves, `result()` should be `*`, and `isGameOver()` should be false at the starting position.
+After rebuilding and syncing, verify the main page console banner reports `VLB`, not only `LB`, and smoke-test affected variants through `ffishlib` in the browser. For example, `linesofaction` and `konane` should have legal moves, `result()` should be `*`, and `isGameOver()` should be false at the starting position.

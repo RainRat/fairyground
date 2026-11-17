@@ -1,0 +1,134 @@
+/* Fairyground fork features: Spell Chess potions, edge-insert variant play,
+   and derived-state display pieces. Kept in a dedicated stylesheet so
+   upstream's redesigned stylesheets stay clean to merge. */
+
+#chessground-container-div,
+#chessground-mini-container-div {
+  position: relative;
+}
+
+/* Edge-insert controls overlay (e.g. insertion-square arrows for variants
+   that insert pieces from the board edge). */
+#edge-insert-controls {
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: 20;
+}
+
+#edge-insert-controls:not(.active) {
+  display: none;
+}
+
+.edge-insert-arrow {
+  align-items: center;
+  appearance: none;
+  background: #ffffffaa;
+  border: 2px solid #333;
+  border-radius: 8px;
+  color: #111;
+  cursor: pointer;
+  display: flex;
+  font-size: clamp(20px, 3vw, 34px);
+  justify-content: center;
+  opacity: 0.9;
+  padding: 0;
+  pointer-events: auto;
+  position: absolute;
+  text-shadow: 0 1px 2px #fff;
+}
+
+.edge-insert-arrow:hover,
+.edge-insert-arrow:focus-visible {
+  background: #ffffffe6;
+  border-color: #06c;
+  opacity: 1;
+  outline: 3px solid #06c8;
+}
+
+/* Spell Chess potions are reserve pieces, but should read as spells rather
+   than ordinary fairy pieces in every selected piece theme. */
+#chessground-container-div.spell-chess .cg-wrap piece.f-piece,
+#chessground-container-div.spell-chess .cg-wrap piece.f-piece.black,
+#chessground-mini-container-div.spell-chess .cg-wrap piece.f-piece,
+#chessground-mini-container-div.spell-chess .cg-wrap piece.f-piece.black {
+  background-image: url("images/variants/spell-freeze-potion.svg") !important;
+}
+
+#chessground-container-div.spell-chess .cg-wrap piece.j-piece,
+#chessground-container-div.spell-chess .cg-wrap piece.j-piece.black,
+#chessground-mini-container-div.spell-chess .cg-wrap piece.j-piece,
+#chessground-mini-container-div.spell-chess .cg-wrap piece.j-piece.black {
+  background-image: url("images/variants/spell-jump-potion.svg") !important;
+}
+
+.spell-potion-drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10000;
+  width: 72px;
+  height: 72px;
+  pointer-events: none;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.45));
+  opacity: 0.9;
+}
+
+.spell-potion-drag-ghost.f-piece {
+  background-image: url("images/variants/spell-freeze-potion.svg");
+}
+
+.spell-potion-drag-ghost.j-piece {
+  background-image: url("images/variants/spell-jump-potion.svg");
+}
+
+#chessground-container-div.spell-chess .spell-potion-marker {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+}
+
+#chessground-container-div.spell-chess .spell-potion-marker.freeze {
+  background: rgba(80, 174, 255, 0.3);
+  border: 3px solid rgba(185, 235, 255, 0.95);
+  box-shadow: inset 0 0 0 2px rgba(26, 113, 177, 0.6);
+}
+
+#chessground-container-div.spell-chess .spell-potion-marker.jump {
+  background: rgba(172, 97, 255, 0.42);
+  border: 3px solid rgba(243, 215, 255, 0.95);
+  box-shadow: inset 0 0 0 2px rgba(102, 45, 150, 0.65);
+}
+
+#chessground-container-div.spell-chess #pocket-top piece.spell-cooldown::after,
+#chessground-container-div.spell-chess
+  #pocket-bottom
+  piece.spell-cooldown::after,
+#chessground-mini-container-div.spell-chess
+  #pocket-top-mini
+  piece.spell-cooldown::after,
+#chessground-mini-container-div.spell-chess
+  #pocket-bottom-mini
+  piece.spell-cooldown::after {
+  content: attr(data-cooldown);
+  position: absolute;
+  right: 2%;
+  bottom: 2%;
+  min-width: 28%;
+  border-radius: 999px;
+  background: #15243a;
+  color: #fff;
+  font: bold 18px/1 Arial, sans-serif;
+  padding: 7%;
+  text-align: center;
+  box-shadow: 0 1px 3px #000;
+}
+
+p#pointscounts {
+  margin-bottom: 5px;
+}

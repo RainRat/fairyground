@@ -162,4 +162,4 @@ console.log(`synced custom ffish rules from ${ffishRoot}`);
 console.log("next steps:");
 console.log("  1. npm run debug-build");
 console.log("  2. node server.js");
-console.log("  3. open http://localhost:5015/public/advanced.html");
+console.log("  3. open http://localhost:5015/public/");
