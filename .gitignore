@@ -134,3 +134,6 @@ dist
 
 # vercel
 .vercel
+
+# local agent notes
+.local/
